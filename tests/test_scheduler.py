@@ -28,6 +28,7 @@ from kazesynth.scheduler import (
     SchedulerEvent,
     TaskChanged,
     TaskOutput,
+    plan_tasks,
 )
 from kazesynth.store import Store
 from kazesynth_worker.protocol import NodeInfo, OutputFormat
@@ -411,8 +412,6 @@ async def test_stopping_the_scheduler_records_the_interrupted_task(
 
 
 async def test_jobs_added_by_another_process_are_picked_up(vs_python: Path, worker: Path, tmp_path: Path) -> None:
-    from kazesynth.scheduler import plan_tasks
-
     h = Harness(tmp_path, worker, Settings(), FAKES)
     scheduler = Scheduler(h.store, Settings(), h.paths, worker, adapters=FAKES, poll_interval=0.2)
     other = Store(h.paths.database, FAKES)  # like `kaze add` in another terminal

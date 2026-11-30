@@ -19,7 +19,18 @@ from textual.widgets import Button, Checkbox, DataTable, Input, OptionList, Prog
 
 from kazesynth.adapters import ADAPTERS, Adapter, OptionValue, options_to_args
 from kazesynth.config import Settings, save_preset
-from kazesynth.model import EncoderSettings, JobSpec, OnFailure, State, TaskKind, TrackSpec
+from kazesynth.jobfile import load_job_file
+from kazesynth.model import (
+    EncoderSettings,
+    ExtraInput,
+    JobSpec,
+    MuxSpec,
+    OnFailure,
+    State,
+    TaskKind,
+    TrackMeta,
+    TrackSpec,
+)
 from kazesynth.paths import Paths
 from kazesynth.runner import Progress
 from kazesynth.scheduler import CLOSED_REASON, JobChanged, SchedulerEvent, TaskChanged, TaskOutput
@@ -816,8 +827,6 @@ async def test_new_job_nodes_show_problems_outside_the_table(tmp_path: Path, wor
 
 
 async def test_cancel_during_probe(tmp_path: Path, worker: Path, vs_python: Path) -> None:
-    from kazesynth.model import JobSpec, TrackSpec
-
     app = make_app(tmp_path, worker)
     spec = JobSpec(
         name="slow",
@@ -1000,9 +1009,9 @@ async def test_screens_render_at_small_and_large_sizes(tmp_path: Path, worker: P
 
 
 async def test_edit_job_keeps_what_the_wizard_does_not_show(tmp_path: Path, worker: Path, vs_python: Path) -> None:
-    from kazesynth.model import ExtraInput, JobSpec, MuxSpec, TrackMeta, TrackSpec
-
-    app = make_app(tmp_path, worker)
+    # The job keeps its mux, so saving it checks for mkvmerge. The job never runs (paused queue),
+    # so any existing file will do. Without it, a "tools not found" dialog blocks the save.
+    app = make_app(tmp_path, worker, Settings(tools={"mkvmerge": sys.executable}))
     custom = tmp_path / "custom"
     original = JobSpec(
         name="ep01",
@@ -1077,9 +1086,6 @@ async def test_edit_job_keeps_what_the_wizard_does_not_show(tmp_path: Path, work
 
 
 async def test_save_job_as_file_from_jobs_screen(tmp_path: Path, worker: Path, vs_python: Path) -> None:
-    from kazesynth.jobfile import load_job_file
-    from kazesynth.model import JobSpec, TrackSpec
-
     app = make_app(tmp_path, worker)
     spec = JobSpec(
         name="Ep 01: test",
@@ -1162,8 +1168,6 @@ async def test_new_job_wizard_is_keyboard_only_and_fits_at_80x24(tmp_path: Path,
 
 
 async def test_jobs_screen_explains_when_a_job_cannot_start(tmp_path: Path, worker: Path, vs_python: Path) -> None:
-    from kazesynth.model import JobSpec, TrackSpec
-
     app = make_app(tmp_path, worker)
     app.store.ensure_queue("hold", on_failure=OnFailure.STOP)
     app.store.update_queue("hold", paused=True)
@@ -1300,8 +1304,6 @@ async def test_task_log_follows_new_lines_only_from_the_end() -> None:
 async def test_job_detail_log_survives_leaving_and_reentering_a_running_job(
     tmp_path: Path, worker: Path, vs_python: Path
 ) -> None:
-    from kazesynth.model import JobSpec, TrackSpec
-
     app = make_app(tmp_path, worker, Settings(default_python=vs_python))
     spec = JobSpec(
         name="slow",

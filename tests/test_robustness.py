@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import ctypes
+import ctypes.wintypes
 import os
 import signal
 import subprocess
@@ -28,15 +30,12 @@ LONG = TESTS_DIR / "scripts" / "long.vpy"
 
 def _alive(pid: int) -> bool:
     if sys.platform == "win32":
-        import ctypes
-        from ctypes import wintypes
-
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
         if not handle:
             return False
         try:
-            code = wintypes.DWORD()
+            code = ctypes.wintypes.DWORD()
             kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
             return code.value == 259  # STILL_ACTIVE
         finally:
