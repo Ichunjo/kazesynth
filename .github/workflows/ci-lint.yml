@@ -55,8 +55,14 @@ jobs:
       - name: Running Pyrefly
         id: pyrefly
         if: success() || (failure() && (steps.ruff-check.conclusion == 'failure' || steps.ruff-format.conclusion == 'failure'))
-        run: uv run pyrefly check
+        run: |
+          uv run pyrefly check --python-platform linux
+          uv run pyrefly check --python-platform win32
+          uv run pyrefly check --python-platform darwin
 
       - name: Running Pyrefly Worker
         if: success() || (failure() && (steps.ruff-check.conclusion == 'failure' || steps.ruff-format.conclusion == 'failure' || steps.pyrefly.conclusion == 'failure'))
-        run: uv run pyrefly check --config src/kazesynth_worker/pyrefly.toml
+        run: |
+          uv run pyrefly check --python-platform linux --config src/kazesynth_worker/pyrefly.toml
+          uv run pyrefly check --python-platform win32 --config src/kazesynth_worker/pyrefly.toml
+          uv run pyrefly check --python-platform darwin --config src/kazesynth_worker/pyrefly.toml

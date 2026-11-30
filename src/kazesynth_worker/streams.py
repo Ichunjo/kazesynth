@@ -74,32 +74,31 @@ def start_command_reader(running: threading.Event, *, exit_on_eof: bool) -> None
 
 def _stdin_lines() -> Iterator[bytes]:
     """Yield the lines of stdin until it closes."""
-    if sys.platform != "win32":
+    if sys.platform == "win32":
+        # On Windows, a read that waits on a pipe locks the pipe.
+        # Other calls on the same pipe then wait too, for example the C runtime's fstat(), which peeks at a pipe.
+        # gfortran calls fstat() on stdin when its DLL loads, and numpy loads one (OpenBLAS).
+        # So a script that imports numpy hung forever. Here, no read ever waits: the loop checks for data first
+        # and reads only the bytes that are already there.
+        import _winapi
+        import msvcrt
+
+        handle = msvcrt.get_osfhandle(0)
+        pending = b""
+
+        while True:
+            try:
+                # Without a size, it returns (bytes available, bytes left in the message).
+                available = cast("int", _winapi.PeekNamedPipe(handle)[0])
+            except OSError:
+                # The supervisor closed its end, or stdin is not a pipe.
+                return
+            if not available:
+                time.sleep(COMMAND_POLL_INTERVAL)
+                continue
+            pending += os.read(0, available)
+            *lines, pending = pending.split(b"\n")
+            yield from lines
+    else:
         with os.fdopen(0, "rb", closefd=False) as stdin:
             yield from stdin
-        return
-
-    # On Windows, a read that waits on a pipe locks the pipe.
-    # Other calls on the same pipe then wait too, for example the C runtime's fstat(), which peeks at a pipe.
-    # gfortran calls fstat() on stdin when its DLL loads, and numpy loads one (OpenBLAS).
-    # So a script that imports numpy hung forever. Here, no read ever waits: the loop checks for data first
-    # and reads only the bytes that are already there.
-    import _winapi
-    import msvcrt
-
-    handle = msvcrt.get_osfhandle(0)
-    pending = b""
-
-    while True:
-        try:
-            # Without a size, it returns (bytes available, bytes left in the message).
-            available = cast("int", _winapi.PeekNamedPipe(handle)[0])
-        except OSError:
-            # The supervisor closed its end, or stdin is not a pipe.
-            return
-        if not available:
-            time.sleep(COMMAND_POLL_INTERVAL)
-            continue
-        pending += os.read(0, available)
-        *lines, pending = pending.split(b"\n")
-        yield from lines
