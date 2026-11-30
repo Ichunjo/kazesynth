@@ -60,7 +60,16 @@ Without `binary` in a track or preset, Kazé uses `[tools]` from the settings, a
 - A relative path starts at the folder of the file that sets it: the job file, the preset file or the project file.
 - A name without a folder, like `x265-mod`, is found in PATH.
 
-The settings live in `<config>/settings.toml` (see `src/kazesynth/config.py`). To keep all Kazé files in one folder, set `KAZE_HOME`.
+The settings live in `<config>/settings.toml`.
+`<config>` is the user config folder that [platformdirs](https://platformdirs.readthedocs.io) gives for `kazesynth`:
+
+| OS      | `<config>`                                             |
+| ------- | ------------------------------------------------------ |
+| Windows | `%LOCALAPPDATA%\kazesynth`                             |
+| macOS   | `~/Library/Application Support/kazesynth`              |
+| Linux   | `$XDG_CONFIG_HOME/kazesynth`, or `~/.config/kazesynth` |
+
+To keep all Kazé files in one folder, set `KAZE_HOME`. Then `<config>` is `$KAZE_HOME/config`.
 
 ## Project presets
 
