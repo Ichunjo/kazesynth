@@ -15,7 +15,7 @@ uv tool install --python 3.15 kazesynth
 ## TUI
 
 ```bash
-uv run kaze
+kaze
 ```
 
 ## Job files and CLI
@@ -39,13 +39,13 @@ output = "Episode 01.mkv"
 ```
 
 ```bash
-uv run kaze run ep01.toml          # add the job and run the queue until it is idle
-uv run kaze run --background       # the same, in a background process
-uv run kaze add ep02.toml --queue night
-uv run kaze jobs
-uv run kaze cancel 3
-uv run kaze retry 3                # done tasks are skipped
-uv run kaze stop                   # stop the process that runs jobs
+kaze run ep01.toml          # add the job and run the queue until it is idle
+kaze run --background       # the same, in a background process
+kaze add ep02.toml --queue night
+kaze jobs
+kaze cancel 3
+kaze retry 3                # done tasks are skipped
+kaze stop                   # stop the process that runs jobs
 ```
 
 `kaze --help` lists all the commands. Only one Kazé process runs jobs at a time, and the TUI and the other commands talk to it.
