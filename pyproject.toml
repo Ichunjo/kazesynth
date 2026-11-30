@@ -1,16 +1,45 @@
+[build-system]
+requires = ["hatchling>=1.33.0,<2", "uv-dynamic-versioning>=0.14.1,<0.15"]
+build-backend = "hatchling.build"
+
 [project]
 name = "kazesynth"
-version = "0.1.0"
 description = "A terminal UI and CLI to queue and run VapourSynth encodes."
 readme = "README.md"
+license = "EUPL-1.2"
+license-files = ["LICENSE"]
 authors = [{ name = "Vardë", email = "ichunjo.le.terrible@gmail.com" }]
 requires-python = ">=3.15"
+keywords = [
+    "vapoursynth",
+    "video",
+    "encoding",
+    "tui",
+    "cli",
+    "textual",
+    "job-queue",
+    "x265",
+    "kaze",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Multimedia :: Video",
+    "Topic :: Multimedia :: Video :: Conversion",
+    "Typing :: Typed",
+]
 dependencies = [
     "cyclopts>=5.5.3",
     "platformdirs>=4.14.8",
     "textual>=8.2.8",
     "tomlkit>=0.15.3",
 ]
+dynamic = ["version"]
 
 [project.scripts]
 kaze = "kazesynth.cli:main"
@@ -25,12 +54,23 @@ dev = [
     "vsstubs>=3.0.1",
 ]
 
-[build-system]
-requires = ["uv_build>=0.13.10,<0.14.0"]
-build-backend = "uv_build"
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { git = { commit = true, tags = true } },
+]
 
-[tool.uv.build-backend]
-module-name = ["kazesynth", "kazesynth_worker"]
+[tool.hatch.version]
+source = "uv-dynamic-versioning"
+
+[tool.hatch.build.hooks.version]
+bump = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kazesynth", "src/kazesynth_worker"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["src/kazesynth", "src/kazesynth_worker"]
 
 [tool.pytest]
 testpaths = ["tests"]
