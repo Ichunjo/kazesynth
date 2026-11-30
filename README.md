@@ -1,7 +1,7 @@
 # Kazé
 
 <div align="center">
-  <img src="assets/home.svg" height="500"/>
+  <img src="https://raw.githubusercontent.com/Ichunjo/kazesynth/refs/heads/master/assets/home.svg" height="500"/>
 
 A lightweight terminal UI for queuing and managing VapourSynth encode jobs.
 </div>
