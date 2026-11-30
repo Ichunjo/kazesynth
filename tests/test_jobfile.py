@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -202,5 +203,6 @@ def test_written_paths_are_relative_inside_the_folder(tmp_path: Path) -> None:
 
     moved = tmp_path / "elsewhere" / "job.toml"
     write_job_file(spec, moved)
-    assert "scripts/ep01.vpy" not in moved.read_text(encoding="utf-8"), "outside the folder: absolute paths"
+    written = tomllib.loads(moved.read_text(encoding="utf-8"))
+    assert written["script"] == str(spec.script), "outside the folder: absolute paths"
     assert load_job_file(moved, {}, ADAPTERS) == spec
