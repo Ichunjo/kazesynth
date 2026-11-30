@@ -1,0 +1,16 @@
+/* The new-job wizard. */
+
+#probing {
+  height: 1;
+  display: none;
+}
+#pythons {
+  height: auto;
+  max-height: 12;
+}
+#node-details {
+  height: auto;
+  padding: 0 1;
+  border-top: solid $panel;
+  display: none;
+}

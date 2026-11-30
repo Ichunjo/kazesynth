@@ -1,0 +1,9 @@
+# The worker runs in the user's Python, next to VapourSynth, so it must work on 3.12.
+# Pyrefly cannot set `python-version` per file in a sub-config, so the worker has its
+# own config. It only applies when the folder is checked as its own project:
+#   pyrefly check src/kazesynth src/kazesynth_worker tests
+preset = "strict"
+min-severity = "info"
+project-includes = ["."]
+search-path = ["..", "../../stubs"]
+python-version = "3.12"

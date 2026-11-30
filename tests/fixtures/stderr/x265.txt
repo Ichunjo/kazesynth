@@ -1,0 +1,24 @@
+y4m  [info]: 1280x720 fps 24000/1001 i420p10 unknown frame count
+raw  [info]: output file: out.hevc
+x265 [info]: HEVC encoder version 4.3+148-e3a166a0c
+x265 [info]: build info [Windows][MSVC 1952][64 bit] 10bit
+x265 [info]: using cpu capabilities: MMX2 SSE2Fast LZCNT SSSE3 SSE4.2 AVX FMA3 BMI2 AVX2
+x265 [info]: Main 10 profile, Level-3.1 (Main tier)
+x265 [info]: Thread pool created using 16 threads
+x265 [info]: frame threads / pool features       : 4 / wpp(23 rows)
+x265 [info]: Slices                              : 1
+x265 [info]: Coding QT: max CU size, min CU size : 32 / 16
+x265 [info]: Residual QT: max TU size, max depth : 32 / 1 inter / 1 intra
+x265 [info]: ME / range / subpel / merge         : dia / 57 / 0 / 2
+x265 [info]: Lookahead / bframes / badapt        : 5 / 3 / 0
+x265 [info]: b-pyramid / weightp / weightb       : 1 / 0 / 0
+x265 [info]: References / ref-limit  cu / depth  : 1 / off / off
+x265 [info]: AQ: mode / str / qg-size / cu-tree  : 1 / 0.0 / 32 / 1
+x265 [info]: Rate Control / qCompress            : CRF-20.0 / 0.60
+x265 [info]: tools: rd=2 psy-rd=2.00 early-skip rskip mode=1 tmvp fast-intra
+x265 [info]: tools: strong-intra-smoothing lslices=4 deblock
+[0.4%] 1/240 frames, 7.69 fps, 669.02 kb/s, eta 0:00:31  [90.8%] 218/240 frames, 573.68 fps, 90.97 kb/s, eta 0:00:00                                                                                  x265 [info]: frame I:      1, Avg QP:24.43  kb/s: 222.50  
+x265 [info]: frame P:     60, Avg QP:24.88  kb/s: 160.29  
+x265 [info]: frame B:    179, Avg QP:27.33  kb/s: 67.06   
+
+encoded 240 frames in 0.29s (821.92 fps), 91.02 kb/s, Avg QP:26.70

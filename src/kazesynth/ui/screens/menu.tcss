@@ -1,0 +1,27 @@
+/* The main menu. */
+
+MainMenu {
+  align: center middle;
+}
+#menu {
+  width: 76;
+  height: auto;
+  border: solid $panel;
+  padding: 0 1 1 1;
+}
+#logo {
+  width: 100%;
+  content-align: center top;
+  padding: 1 0;
+  color: $primary;
+}
+MainMenu.-short #logo {
+  display: none;
+}
+#summary {
+  padding: 0 1 1 1;
+  color: $text-muted;
+}
+#commands {
+  height: auto;
+}

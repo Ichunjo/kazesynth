@@ -1,0 +1,120 @@
+/* Global styles for the Kazé TUI: shared widgets and forms. */
+
+.title {
+  text-style: bold;
+  padding: 0 1;
+  height: auto;
+}
+
+ContentSwitcher {
+  height: 1fr;
+}
+
+/* One-row buttons: command-like, but still clickable. */
+Button {
+  height: 1 !important;
+  min-height: 1 !important;
+  min-width: 0 !important;
+  border: none !important;
+  padding: 0 1 !important;
+}
+Button:focus {
+  text-style: bold underline;
+}
+
+/* Fields without borders, like the buttons. The default tall border adds a row
+   above and below the text, and its top edge touches the label above.
+   Focus shows as a lighter background. An invalid value shows as a red background. */
+Select > SelectCurrent {
+  border: none;
+  padding: 0 1;
+}
+Select:focus > SelectCurrent {
+  border: none;
+  background-tint: $foreground 15%;
+}
+Select:focus > SelectCurrent Static#label {
+  text-style: bold;
+}
+
+Input {
+  border: none;
+  height: 1;
+  padding: 0 1;
+}
+Input:focus {
+  border: none;
+  background-tint: $foreground 15%;
+}
+Input.-invalid {
+  border: none;
+  background-tint: $error 25%;
+}
+Input.-invalid:focus {
+  border: none;
+  background-tint: $error 40%;
+}
+
+TextArea {
+  border: none;
+}
+TextArea:focus {
+  # border: none;
+  background-tint: $foreground 15%;
+}
+
+/* Only our own lists. The Select dropdown and the command palette are also
+   option lists, and they keep their border because they float over the screen.
+   The command list on the main menu keeps its border too. */
+.form > OptionList, .dialog > OptionList {
+  border: none;
+}
+.form > OptionList:focus, .dialog > OptionList:focus {
+  border: none;
+  background-tint: $foreground 15%;
+}
+
+DataTable {
+  height: 1fr;
+}
+
+.dialog-buttons {
+  height: auto;
+  align-horizontal: right;
+  margin-top: 1;
+}
+.dialog-buttons Button {
+  margin-left: 1;
+}
+
+.form {
+  padding: 0 1;
+}
+.form Label {
+  margin-top: 1;
+}
+.form TextArea {
+  height: 6;
+}
+
+/* A table inside a form scrolls by itself, so the form stays usable. */
+.form DataTable {
+  height: auto;
+  max-height: 16;
+}
+#option-help {
+  color: $text-muted;
+  height: auto;
+  padding: 0 1;
+}
+
+/* The presets list: all the arguments of the highlighted preset. Scrolls when long. */
+#preset-args {
+  height: auto;
+  max-height: 40%;
+  border-top: solid $panel;
+}
+#preset-args-text {
+  height: auto;
+  padding: 0 1;
+}

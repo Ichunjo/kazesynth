@@ -1,0 +1,13 @@
+y4m [info]: 1280x720p 0:0 @ 24000/1001 fps (cfr)
+x264 [info]: using cpu capabilities: MMX2 SSE2Fast SSSE3 SSE4.2 AVX FMA3 BMI2 AVX2 AVX512
+x264 [info]: profile Constrained Baseline, level 3.1, 4:2:0, 8-bit
+[0.4%] 1/240 frames, 16.39 fps, 675.36 kb/s, eta 0:00:14  [46.7%] 112/240 frames, 358.97 fps, 32.31 kb/s, eta 0:00:00                                                                                 x264 [info]: frame I:1     Avg QP:17.00  size:  3521
+x264 [info]: frame P:239   Avg QP:11.09  size:   136
+x264 [info]: mb I  I16..4: 100.0%  0.0%  0.0%
+x264 [info]: mb P  I16..4:  0.1%  0.0%  0.0%  P16..4:  0.1%  0.0%  0.0%  0.0%  0.0%    skip:99.8%
+x264 [info]: coded y,uvDC,uvAC intra: 0.0% 0.0% 0.0% inter: 0.0% 0.0% 0.0%
+x264 [info]: i16 v,h,dc,p: 94%  4%  2%  0%
+x264 [info]: i8c dc,h,v,p: 100%  0%  0%  0%
+x264 [info]: kb/s:28.84
+
+encoded 240 frames, 431.65 fps, 28.84 kb/s

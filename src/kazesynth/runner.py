@@ -1,0 +1,388 @@
+"""
+Runs one task: an encode (worker piped into an encoder) or a mux (mkvmerge).
+
+For an encode, the supervisor creates the pipe and gives one end to each child,
+so frame data never passes through this process.
+"""
+
+import asyncio
+import codecs
+import contextlib
+import os
+import re
+import time
+from collections import deque
+from collections.abc import Callable, Mapping, Sequence
+from enum import StrEnum
+from pathlib import Path
+from typing import Literal, NamedTuple
+
+from kazesynth_worker.protocol import Command, DoneEvent, ErrorEvent, EventType, ExitCode, decode_line
+
+from .adapters import Adapter, EncoderProgress, mkvmerge
+from .types import StrOrBytesPath
+from .workerio import WorkerError, check_hello, child_process_flags, script_arg_options
+
+type RunEvent = Progress | MuxProgress | LogLine
+
+LINE_LIMIT = 4 << 20
+LINE_SPLIT = re.compile(r"[\r\n]")
+WORKER_EXIT_GRACE = 10.0
+KEPT_LINES = 15
+
+
+class Progress(NamedTuple):
+    frame: int
+    total: int
+    fps: float
+    encoder: EncoderProgress | None
+
+
+class MuxProgress(NamedTuple):
+    percent: int
+
+
+class LogLine(NamedTuple):
+    source: Literal["worker", "encoder", "muxer"]
+    text: str
+
+
+class EncodeSpec(NamedTuple):
+    python: Path
+    worker: Path
+    script: Path
+    node: int
+    adapter: Adapter
+    encoder_command: Sequence[str]
+    expected_frames: int
+    script_args: Mapping[str, str] = {}
+
+    def worker_command(self) -> list[StrOrBytesPath]:
+        return [
+            self.python,
+            self.worker,
+            "render",
+            self.script,
+            "--node",
+            str(self.node),
+            "--format",
+            str(self.adapter.input_format),
+            "--supervised",
+            *script_arg_options(self.script_args),
+        ]
+
+
+class Status(StrEnum):
+    DONE = "done"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class EncodeResult(NamedTuple):
+    status: Status
+    worker_exit: int
+    encoder_exit: int
+    frames_written: int
+    expected_frames: int
+    seconds: float
+    reason: str | None = None
+
+
+class EncodeRun:
+    def __init__(self, spec: EncodeSpec, on_event: Callable[[RunEvent], None]) -> None:
+        self.spec = spec
+        self._on_event = on_event
+        self._worker: asyncio.subprocess.Process | None = None
+        self._encoder: asyncio.subprocess.Process | None = None
+        self._stop_requested = False
+        self._paused = False
+        self._failure: str | None = None
+        self._saw_hello = False
+        self._done: DoneEvent | None = None
+        self._error: ErrorEvent | None = None
+        self._frames_seen = 0
+        self._encoder_progress: EncoderProgress | None = None
+        self._encoder_tail = deque[str](maxlen=KEPT_LINES)
+
+    # Control
+    async def pause(self) -> None:
+        """Pause now, or as soon as the worker starts if it is not running yet."""
+        self._paused = True
+        await self._send(Command.PAUSE)
+
+    async def resume(self) -> None:
+        self._paused = False
+        await self._send(Command.RESUME)
+
+    async def stop(self) -> None:
+        """Cancel the task. The worker is killed; the encoder then sees end-of-file and exits."""
+        self._stop_requested = True
+        if self._worker is not None and self._worker.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                self._worker.kill()
+
+    # Running
+    async def run(self) -> EncodeResult:
+        started = time.monotonic()
+        worker, encoder = await self._start_processes()
+        if self._stop_requested:
+            # stop() came while the processes were starting, so it had nothing to kill.
+            await self._kill_all()
+        elif self._paused:
+            await self._send(Command.PAUSE)
+
+        assert worker.stderr is not None
+        assert encoder.stderr is not None
+        assert encoder.stdout is not None
+
+        try:
+            # If a reader fails, the group cancels the body at once. Otherwise its pipe
+            # would fill up and block the worker, and the encoder would wait forever.
+            async with asyncio.TaskGroup() as readers:
+                readers.create_task(self._read_worker(worker.stderr))
+                readers.create_task(self._read_encoder(encoder.stderr))
+                readers.create_task(self._read_encoder(encoder.stdout))
+                encoder_exit = await encoder.wait()
+
+                # The encoder is gone. A healthy worker has already finished, or it gets
+                # a broken pipe on its next write. A paused or stuck worker does not.
+                try:
+                    async with asyncio.timeout(WORKER_EXIT_GRACE):
+                        worker_exit = await worker.wait()
+                except TimeoutError:
+                    self._failure = self._failure or "The worker did not exit after the encoder stopped"
+                    await self._kill_all()
+                    worker_exit = await worker.wait()
+        except BaseException:
+            await self._kill_all()
+            raise
+
+        return self._result(worker_exit, encoder_exit, time.monotonic() - started)
+
+    async def _start_processes(self) -> tuple[asyncio.subprocess.Process, asyncio.subprocess.Process]:
+        """Start the worker and the encoder, joined by a pipe. Return both."""
+        read_fd, write_fd = os.pipe()
+
+        try:
+            worker = self._worker = await asyncio.create_subprocess_exec(
+                *self.spec.worker_command(),
+                stdin=asyncio.subprocess.PIPE,
+                stdout=write_fd,
+                stderr=asyncio.subprocess.PIPE,
+                limit=LINE_LIMIT,
+                **child_process_flags(),
+            )
+            try:
+                encoder = self._encoder = await asyncio.create_subprocess_exec(
+                    *self.spec.encoder_command,
+                    stdin=read_fd,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    **child_process_flags(),
+                )
+            except BaseException:
+                await self._kill_all()
+                raise
+        finally:
+            # The children have their own copies now. If we kept ours, the encoder
+            # would never see end-of-file.
+            os.close(read_fd)
+            os.close(write_fd)
+        return worker, encoder
+
+    # Reading
+    async def _read_worker(self, stream: asyncio.StreamReader) -> None:
+        while True:
+            try:
+                raw = await stream.readline()
+            except ValueError:
+                self._emit(LogLine("worker", "<line too long, skipped>"))
+                continue
+            if not raw:
+                return
+            await self._handle_worker_line(raw.decode("utf-8", errors="replace").rstrip("\r\n"))
+
+    async def _handle_worker_line(self, line: str) -> None:
+        if (event := decode_line(line)) is None:
+            if line.strip():
+                self._emit(LogLine("worker", line))
+            return
+
+        if not self._saw_hello:
+            self._saw_hello = True
+            try:
+                check_hello(event)
+            except WorkerError as error:
+                await self._fail(str(error))
+            return
+
+        match event["type"]:
+            case EventType.ERROR:
+                self._error = event
+                self._emit(LogLine("worker", f"error: {event['message']}"))
+            case EventType.START:
+                total = event["total_frames"]
+                if total != self.spec.expected_frames:
+                    await self._fail(
+                        f"The script now has {total} frames, but the job expects "
+                        f"{self.spec.expected_frames}. Probe the script again."
+                    )
+            case EventType.PROGRESS:
+                self._frames_seen = event["frame"]
+                self._emit(
+                    Progress(
+                        frame=self._frames_seen,
+                        total=event["total"],
+                        fps=event["fps"],
+                        encoder=self._encoder_progress,
+                    )
+                )
+            case EventType.DONE:
+                self._done = event
+            case _:
+                ...
+
+    async def _read_encoder(self, stream: asyncio.StreamReader) -> None:
+        await read_lines(stream, self._handle_encoder_line)
+
+    def _handle_encoder_line(self, line: str) -> None:
+        progress = self.spec.adapter.parse_line(line)
+        if progress is not None:
+            self._encoder_progress = progress
+            return
+        self._encoder_tail.append(line)
+        self._emit(LogLine("encoder", line))
+
+    # Helpers
+
+    def _emit(self, event: RunEvent) -> None:
+        self._on_event(event)
+
+    async def _send(self, command: Command) -> None:
+        worker = self._worker
+        if worker is None or worker.returncode is not None or worker.stdin is None:
+            return
+        try:
+            worker.stdin.write(f"{command}\n".encode("ascii"))
+            await worker.stdin.drain()
+        except OSError:
+            pass
+
+    async def _fail(self, reason: str) -> None:
+        self._failure = self._failure or reason
+        await self._kill_all()
+
+    async def _kill_all(self) -> None:
+        for process in (self._worker, self._encoder):
+            if process is not None and process.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    process.kill()
+
+        for process in (self._worker, self._encoder):
+            if process is not None:
+                await process.wait()
+
+    def _result(self, worker_exit: int, encoder_exit: int, seconds: float) -> EncodeResult:
+        written = self._done["frames"] if self._done is not None else self._frames_seen
+        expected = self.spec.expected_frames
+
+        def result(status: Status, reason: str | None = None) -> EncodeResult:
+            return EncodeResult(status, worker_exit, encoder_exit, written, expected, seconds, reason)
+
+        if self._stop_requested:
+            return result(Status.CANCELLED, "Stopped by the user")
+        if self._failure is not None:
+            return result(Status.FAILED, self._failure)
+        if worker_exit == ExitCode.BROKEN_PIPE:
+            return result(Status.FAILED, f"The encoder stopped early (exit code {encoder_exit}).\n{self._tail()}")
+        if worker_exit != ExitCode.OK:
+            message = self._error["message"] if self._error else None
+            return result(Status.FAILED, message or f"The worker failed with exit code {worker_exit}")
+        if encoder_exit != 0:
+            return result(Status.FAILED, f"The encoder failed with exit code {encoder_exit}.\n{self._tail()}")
+        if self._done is None or written != expected:
+            return result(Status.FAILED, f"Only {written} of {expected} frames were written")
+        return result(Status.DONE)
+
+    def _tail(self) -> str:
+        return "\n".join(self._encoder_tail)
+
+
+class MuxResult(NamedTuple):
+    status: Status
+    exit_code: int
+    seconds: float
+    reason: str | None = None
+
+
+class MuxRun:
+    """One running mkvmerge. Create it, then ``await run()``. ``stop`` kills it."""
+
+    def __init__(self, command: Sequence[str], on_event: Callable[[RunEvent], None]) -> None:
+        self.command = command
+        self._on_event = on_event
+        self._process: asyncio.subprocess.Process | None = None
+        self._stop_requested = False
+        self._tail: deque[str] = deque(maxlen=KEPT_LINES)
+
+    async def stop(self) -> None:
+        self._stop_requested = True
+        if self._process is not None and self._process.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                self._process.kill()
+
+    async def run(self) -> MuxResult:
+        started = time.monotonic()
+        self._process = await asyncio.create_subprocess_exec(
+            *self.command,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+            **child_process_flags(),
+        )
+        assert self._process.stdout is not None
+        if self._stop_requested:
+            await self.stop()
+        try:
+            await read_lines(self._process.stdout, self._handle_line)
+            exit_code = await self._process.wait()
+        except BaseException:
+            await self.stop()
+            await self._process.wait()
+            raise
+
+        seconds = time.monotonic() - started
+        if self._stop_requested:
+            return MuxResult(Status.CANCELLED, exit_code, seconds, "Stopped by the user")
+        if exit_code not in mkvmerge.SUCCESS_EXIT_CODES:
+            tail = "\n".join(self._tail)
+            return MuxResult(Status.FAILED, exit_code, seconds, f"mkvmerge failed with exit code {exit_code}.\n{tail}")
+        return MuxResult(Status.DONE, exit_code, seconds)
+
+    def _handle_line(self, line: str) -> None:
+        percent = mkvmerge.parse_progress(line)
+        if percent is not None:
+            self._on_event(MuxProgress(percent))
+            return
+        message = mkvmerge.clean_message(line)
+        self._tail.append(message)
+        self._on_event(LogLine("muxer", message))
+
+
+async def read_lines(stream: asyncio.StreamReader, on_line: Callable[[str], None]) -> None:
+    """
+    Call ``on_line`` for each non-empty line.
+
+    Encoders redraw progress with ``\\r``, so ``\\r`` and ``\\n`` both end a line.
+    """
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    pending = ""
+    while chunk := await stream.read(65536):
+        pending += decoder.decode(chunk)
+        *lines, pending = LINE_SPLIT.split(pending)
+        for line in lines:
+            if line.strip():
+                on_line(line.rstrip())
+    pending += decoder.decode(b"", final=True)
+    if pending.strip():
+        on_line(pending.rstrip())

@@ -1,0 +1,83 @@
+[project]
+name = "kazesynth"
+version = "0.1.0"
+description = "A terminal UI and CLI to queue and run VapourSynth encodes."
+readme = "README.md"
+authors = [{ name = "Vardë", email = "ichunjo.le.terrible@gmail.com" }]
+requires-python = ">=3.15"
+dependencies = [
+    "cyclopts>=5.5.3",
+    "platformdirs>=4.14.8",
+    "textual>=8.2.8",
+    "tomlkit>=0.15.3",
+]
+
+[project.scripts]
+kaze = "kazesynth.cli:main"
+
+[dependency-groups]
+dev = [
+    "pyrefly>=1.5.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+    "vapoursynth>=82",
+    "vsstubs>=3.0.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = ["kazesynth", "kazesynth_worker"]
+
+[tool.pytest]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 120
+target-version = "py315"
+extend-exclude = ["stubs"]
+
+[tool.ruff.per-file-target-version]
+# The worker runs in the user's Python, next to VapourSynth.
+"src/kazesynth_worker/**" = "py312"
+
+[tool.ruff.lint]
+extend-select = [
+    "ASYNC",
+    "C4",
+    "LOG",
+    "G",
+    "PYI",
+    "PT",
+    "PTH",
+    "RSE",
+    "RET",
+    "SIM",
+    "ICN",
+    "ISC",
+    "N",
+    "NPY",
+    "PERF",
+    "E",
+    "ERA",
+    "EXE",
+    "UP",
+    "FURB",
+    "RUF",
+]
+ignore = ["B009", "B010"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.*" = ["F401", "F403"]
+
+[tool.pyrefly]
+preset = "strict"
+min-severity = "info"
+project-includes = ["src", "tests"]
+search-path = ["src", "stubs"]
+python-version = "3.15"

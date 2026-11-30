@@ -1,0 +1,123 @@
+"""The data model: job specs, tasks, queues and their states."""
+
+from collections.abc import Mapping
+from enum import StrEnum
+from pathlib import Path
+from typing import NamedTuple
+
+from .adapters import OptionValue
+
+
+class State(StrEnum):
+    PENDING = "pending"
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class TaskKind(StrEnum):
+    AUDIO = "audio"
+    VIDEO = "video"
+    MUX = "mux"
+
+
+class OnFailure(StrEnum):
+    """What a queue does after a job fails."""
+
+    STOP = "stop"
+    CONTINUE = "continue"
+
+
+class EncoderSettings(NamedTuple):
+    """One encoder configuration. A preset is a named ``EncoderSettings``."""
+
+    tool: str
+    binary: str | None = None
+    options: Mapping[str, OptionValue] = {}
+    extra_args: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, object]:
+        data: dict[str, object] = {
+            "tool": self.tool,
+            "options": dict(self.options),
+            "extra_args": list(self.extra_args),
+        }
+        if self.binary is not None:
+            data["binary"] = self.binary
+        return data
+
+
+class TrackMeta(NamedTuple):
+    """Track properties for the muxer. None means "let mkvmerge decide"."""
+
+    language: str | None = None
+    name: str | None = None
+    default: bool | None = None
+    forced: bool | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """Return the properties that are set. Unset (None) properties are left out."""
+        values = {"language": self.language, "name": self.name, "default": self.default, "forced": self.forced}
+        return {key: value for key, value in values.items() if value is not None}
+
+
+class TrackSpec(NamedTuple):
+    """One output node of the script, encoded to one file."""
+
+    node: int
+    encoder: EncoderSettings
+    output: Path
+    meta: TrackMeta = TrackMeta()
+
+
+class ExtraInput(NamedTuple):
+    """A file that goes into the mux without encoding (subtitles, chapters, a source file...)."""
+
+    path: Path
+    track: int = 0
+    meta: TrackMeta = TrackMeta()
+    args: tuple[str, ...] = ()
+
+
+class MuxSpec(NamedTuple):
+    output: Path
+    title: str | None = None
+    extra_inputs: tuple[ExtraInput, ...] = ()
+    extra_args: tuple[str, ...] = ()
+    keep_intermediates: bool = True
+
+
+class JobSpec(NamedTuple):
+    """Everything needed to run a job. Presets are already resolved into it."""
+
+    name: str
+    script: Path
+    tracks: tuple[TrackSpec, ...]
+    python: Path | None = None
+    script_args: Mapping[str, str] = {}
+    mux: MuxSpec | None = None
+
+
+class TaskRecord(NamedTuple):
+    job_id: int
+    index: int
+    kind: TaskKind
+    label: str
+    state: State
+    reason: str | None = None
+
+
+class JobRecord(NamedTuple):
+    id: int
+    queue: str
+    spec: JobSpec
+    state: State
+    reason: str | None = None
+
+
+class QueueRecord(NamedTuple):
+    name: str
+    concurrency: int
+    on_failure: OnFailure
+    paused: bool

@@ -1,0 +1,7 @@
+
+flac 1.5.0
+Copyright (C) 2000-2009  Josh Coalson, 2011-2025  Xiph.Org Foundation
+flac comes with ABSOLUTELY NO WARRANTY.  This is free software, and you are
+welcome to redistribute it under certain conditions.  Type `flac' for details.
+
+-: wrote 116730 bytes, ratio=0.122

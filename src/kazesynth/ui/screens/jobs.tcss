@@ -1,0 +1,31 @@
+/* The job detail view: info, tasks, progress and the log. */
+
+#detail #info {
+  height: auto;
+  padding: 0 1;
+}
+#detail #tasks {
+  height: auto;
+  max-height: 10;
+}
+#detail #progress {
+  height: 1;
+  padding: 0 1;
+}
+#progress-task,
+#progress-text {
+  width: auto;
+}
+/* The bar takes the space that the two labels leave. */
+#progress-bar {
+  width: 1fr;
+  margin: 0 2;
+}
+#progress-bar Bar {
+  width: 1fr;
+}
+#detail #log {
+  height: 1fr;
+  border: none;
+  border-top: solid $panel;
+}
