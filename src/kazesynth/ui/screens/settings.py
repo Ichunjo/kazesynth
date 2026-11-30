@@ -25,7 +25,7 @@ class SettingsScreen(KazeScreen):
         yield Header()
         with VerticalScroll(classes="form"):
             yield Static(Text(f"Settings  ·  {self.kaze.paths.settings_file}"), classes="title")
-            yield Label("Theme (Textual built-ins; the / palette has a Theme command too — it applies at once)")
+            yield Label("Theme (Textual built-ins)")
             yield Select(
                 [(name, name) for name in sorted(self.app.available_themes)],
                 value=self.kaze.theme,

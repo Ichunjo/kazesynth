@@ -193,7 +193,7 @@ class PresetEditScreen(KazeScreen):
             yield Static(Text(title), classes="title")
             yield Label("Name (letters, digits, . _ -)")
             yield Input(name, id="name", disabled=self._name is not None)
-            yield Label("Tool (changing it resets the options table to the tool's recommended values)")
+            yield Label("Tool")
             yield Select(tools, value=self._tool, allow_blank=False, id="tool")
             yield Label("Binary (empty: settings [tools], then PATH)")
             yield Input((preset.binary or "") if preset else "", id="binary")
