@@ -20,7 +20,15 @@ from kazesynth.config import (
 from kazesynth.model import EncoderSettings, OnFailure, State
 from kazesynth.runner import MuxProgress, Progress
 from kazesynth.scheduler import JobChanged, TaskChanged, TaskOutput
-from kazesynth.ui.base import PathSuggester, join_args, parse_key_values, progress_bar, split_args, theme_color
+from kazesynth.ui.base import (
+    PathSuggester,
+    join_args,
+    parse_key_values,
+    progress_bar,
+    split_args,
+    theme_color,
+    unquote,
+)
 from kazesynth.ui.live import LiveState
 
 
@@ -74,6 +82,22 @@ def test_parse_key_values() -> None:
         parse_key_values("flag", bare_true=False)
     with pytest.raises(ValueError, match="missing name"):
         parse_key_values("=x", bare_true=True)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ('  "C:\\a b\\x265.exe"  ', "C:\\a b\\x265.exe"),
+        ("'/opt/my tools/x265'", "/opt/my tools/x265"),
+        ("C:\\a b\\x265.exe", "C:\\a b\\x265.exe"),
+        ("\"x265'", "\"x265'"),
+        ('"', '"'),
+        ('""', ""),
+        ("", ""),
+    ],
+)
+def test_unquote(text: str, expected: str) -> None:
+    assert unquote(text) == expected
 
 
 def test_split_args() -> None:

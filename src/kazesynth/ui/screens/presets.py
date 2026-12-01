@@ -12,7 +12,7 @@ from textual.widgets.data_table import ColumnKey
 from ...adapters import ADAPTERS, OptionKind, OptionSpec, OptionValue, options_to_args
 from ...config import ConfigError, may_have_comments, preset_path, save_preset
 from ...model import EncoderSettings
-from ..base import KazeScreen, join_args, selected_row_key, split_args
+from ..base import KazeScreen, join_args, selected_row_key, split_args, unquote
 from ..dialogs import ChoiceDialog, ConfirmDialog, PromptDialog
 
 OTHER_VALUE = "other"
@@ -259,7 +259,7 @@ class PresetEditScreen(KazeScreen):
         options = {spec.name: self._values[spec.name] for spec in known if spec.name in self._values}
         preset = EncoderSettings(
             tool=tool,
-            binary=self.query_one("#binary", Input).value.strip() or None,
+            binary=unquote(self.query_one("#binary", Input).value) or None,
             options=options,
             extra_args=extra_args,
         )

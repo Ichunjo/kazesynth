@@ -33,7 +33,7 @@ from ...exception import DaemonError
 from ...model import EncoderSettings, JobRecord, JobSpec, MuxSpec, TrackMeta, TrackSpec
 from ...tools import missing_tools
 from ...workerio import WorkerError, probe
-from ..base import KazeScreen, PathSuggester, parse_key_values, selected_row_key, theme_color
+from ..base import KazeScreen, PathSuggester, parse_key_values, selected_row_key, theme_color, unquote
 from ..dialogs import ChoiceDialog, ConfirmDialog, PromptDialog, save_job_file_dialog
 
 _STEPS = ("step-script", "step-python", "step-nodes", "step-output")
@@ -205,8 +205,8 @@ class NewJobScreen(KazeScreen):
         match event.input.id:
             case "script":
                 self._submit_script()
-            case "python-other" if event.value.strip():
-                self._add_candidate(Path(event.value.strip()).expanduser(), "entered by you")
+            case "python-other" if unquote(event.value):
+                self._add_candidate(Path(unquote(event.value)).expanduser(), "entered by you")
                 event.input.value = ""
             case "name" | "folder" | "mux-name":
                 self._add_job()
@@ -268,7 +268,7 @@ class NewJobScreen(KazeScreen):
         assert self._python is not None
         raw = (
             self.query_one("#name", Input).value.strip(),
-            self.query_one("#folder", Input).value.strip(),
+            unquote(self.query_one("#folder", Input).value),
             self.query_one("#mux-name", Input).value.strip(),
         )
         name = raw[0] or self._script.stem
@@ -322,7 +322,7 @@ class NewJobScreen(KazeScreen):
     # Step 1: script
 
     def _submit_script(self) -> None:
-        text = self.query_one("#script", Input).value.strip()
+        text = unquote(self.query_one("#script", Input).value)
         script = Path(text).expanduser()
         if not text or not script.is_file():
             self.notify("Choose an existing script file.", severity="error")

@@ -96,6 +96,14 @@ def selected_row_key(table: DataTable[Any]) -> str | None:
     return row_key.value
 
 
+def unquote(text: str) -> str:
+    """Strip spaces, then one pair of matching quotes around the whole text."""
+    text = text.strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
+        return text[1:-1].strip()
+    return text
+
+
 def parse_key_values(text: str, *, bare_true: bool) -> dict[str, str | bool]:
     """
     Parse one ``key=value`` per line.

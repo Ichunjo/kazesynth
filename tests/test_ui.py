@@ -580,6 +580,39 @@ async def test_settings_save_error_does_not_close_the_app(tmp_path: Path, worker
         assert app.settings.max_parallel_jobs == 0
 
 
+async def test_settings_tools_table_edits_and_checks_paths(tmp_path: Path, worker: Path) -> None:
+    quoted = f'"{sys.executable}"'
+    app = make_app(tmp_path, worker, Settings(tools={"mkvmerge": quoted, "custom": "no-such-tool"}))
+
+    async with app.run_test(size=SIZE) as pilot:
+        app.action_show_settings()
+        await pilot.pause()
+        table = app.screen.query_one("#tools", DataTable)
+        assert [key.value for key in table.rows] == ["fake-audio", "fake-video", "mkvmerge", "custom"]
+        assert str(table.get_cell("fake-video", "path")) == f"{sys.executable} in PATH"
+        assert str(table.get_cell("mkvmerge", "status")) == "not found"
+
+        # Enter opens a dialog. The quotes go, and the status changes at once.
+        table.focus()
+        table.move_cursor(row=table.get_row_index("mkvmerge"))
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(app.screen, PromptDialog))
+        assert app.screen.query_one("#value", Input).value == quoted
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: str(table.get_cell("mkvmerge", "path")) == sys.executable)
+        assert str(table.get_cell("mkvmerge", "status")) == "found"
+
+        # Delete unsets a path. A tool that is not known then has no row.
+        table.move_cursor(row=table.get_row_index("custom"))
+        await pilot.press("delete")
+        await wait_for(pilot, lambda: table.row_count == 3)
+
+        await pilot.press("ctrl+s")
+        await wait_for(pilot, lambda: app.settings.tools == {"mkvmerge": sys.executable})
+    data = tomllib.loads(app.paths.settings_file.read_text(encoding="utf-8"))
+    assert data["tools"] == {"mkvmerge": sys.executable}
+
+
 def test_theme_defaults_and_falls_back(tmp_path: Path, worker: Path) -> None:
     assert make_app(tmp_path / "a", worker).theme == "catppuccin-frappe"
     assert make_app(tmp_path / "b", worker, Settings(theme="nord")).theme == "nord"
