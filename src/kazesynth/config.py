@@ -25,6 +25,11 @@ A project can have its own presets, in ``kaze.toml`` or in ``[tool.kaze]`` of ``
     [presets.x265-slow]                             # builds on the global preset x265-slow
     preset = "x265-slow"
     options = { crf = 20 }                          # replaces only crf
+
+It can also have job templates: job files with ``{name}`` placeholders (see ``jobtemplate.py``)::
+
+    [jobs.show]                                     # [tool.kaze.jobs.show] in pyproject.toml
+    script = "{ep}.py"
 """
 
 import math
@@ -302,6 +307,11 @@ class ProjectConfig(NamedTuple):
     """
     bases: Mapping[str, str] = {}
     """The global preset that a project preset builds on, by project preset name."""
+    jobs: Mapping[str, Table] = {}
+    """
+    Job templates, by name, as they are in the file.
+    ``jobtemplate.expand`` reads them when jobs are added.
+    """
 
     @classmethod
     def find(cls, folder: Path, global_presets: Mapping[str, EncoderSettings]) -> ProjectConfig | None:
@@ -332,7 +342,7 @@ class ProjectConfig(NamedTuple):
                 return None
             table = tool.table("kaze")
 
-        table.check_keys({"presets"})
+        table.check_keys({"presets", "jobs"})
         presets_table = table.table("presets")
         presets: dict[str, EncoderSettings] = {}
         bases: dict[str, str] = {}
@@ -350,7 +360,9 @@ class ProjectConfig(NamedTuple):
                 bases[name] = base
             presets[name] = resolve_encoder(preset, global_presets, path.parent)
 
-        return cls(path=path, presets=presets, bases=bases)
+        jobs_table = table.table("jobs")
+        jobs = {name: jobs_table.table(name) for name in jobs_table.names()}
+        return cls(path=path, presets=presets, bases=bases, jobs=jobs)
 
 
 # Writing

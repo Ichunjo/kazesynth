@@ -188,8 +188,27 @@ def test_project_preset_builds_on_a_global_preset(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("kaze.toml", '[jobs.show]\nscript = "{ep}.py"\n'),
+        ("pyproject.toml", '[tool.kaze.jobs.show]\nscript = "{ep}.py"\n'),
+    ],
+)
+def test_project_job_templates(tmp_path: Path, name: str, text: str) -> None:
+    (tmp_path / name).write_text(text, encoding="utf-8")
+
+    project = ProjectConfig.find(tmp_path, {})
+
+    assert project is not None
+    assert list(project.jobs) == ["show"]
+    assert project.jobs["show"].raw("script") == "{ep}.py", "templates are read when jobs are added"
+
+
+@pytest.mark.parametrize(
     ("name", "text", "message"),
     [
+        ("kaze.toml", "jobs = 3", "`jobs` must be a table"),
+        ("kaze.toml", "[jobs]\nshow = 3", r"\[jobs\]: `show` must be a table"),
         ("kaze.toml", '[presets.a]\npreset = "nope"', r"unknown preset 'nope' \(known presets: x265-slow\)"),
         ("kaze.toml", '[presets.a]\npreset = "x265-slow"\ntool = "x265"', "either `preset`"),
         ("kaze.toml", '[presets.a]\npreset = "b"\n[presets.b]\ntool = "flac"', "'b' is a project preset"),

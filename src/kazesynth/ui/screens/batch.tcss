@@ -1,0 +1,11 @@
+/* The /batch screen: jobs from a project job template. */
+
+#batch-error {
+  height: auto;
+  color: $error;
+  padding: 0 1;
+}
+#batch-jobs {
+  height: auto;
+  max-height: 20;
+}

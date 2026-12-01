@@ -6,8 +6,10 @@ from typing import NamedTuple, Self
 
 from .. import envs
 from ..adapters import ADAPTERS
-from ..config import Settings, load_presets
+from ..config import ProjectConfig, Settings, load_presets
+from ..exception import ConfigError
 from ..jobfile import load_job_file
+from ..jobtemplate import expand, parse_assignments, template_queue
 from ..model import EncoderSettings, JobSpec
 from ..paths import Paths, default_paths
 from ..runner import LogLine, MuxProgress, Progress, RunEvent
@@ -49,14 +51,58 @@ def script_args(items: list[str] | None) -> dict[str, str]:
     return result
 
 
-def load_specs(context: Context, files: Sequence[Path]) -> list[JobSpec]:
-    """Load job files and warn about tools that cannot be found."""
-    specs = [load_job_file(path, context.presets, ADAPTERS) for path in files]
-    for path, spec in zip(files, specs, strict=True):
-        missing = missing_tools(spec, context.settings, ADAPTERS)
+class LoadedJob(NamedTuple):
+    source: str
+    """The job file, or the job template, that the job comes from."""
+    spec: JobSpec
+    queue: str
+
+
+def load_jobs(context: Context, items: Sequence[str], queue: str | None) -> list[LoadedJob]:
+    """
+    Load job files and job templates, in order, and warn about tools that cannot be found.
+
+    - An item that is a file is a job file.
+    - Any other item is the name of a job template of the project of the current folder.
+    - The ``key=values`` items after a template name are its values.
+    - The queue is ``queue``, then the queue of the template, then the default queue.
+    """
+    entries: list[tuple[str, list[str] | None]] = []  # an item, and the key=values of a template
+    for item in items:
+        if Path(item).is_file():
+            entries.append((item, None))
+            continue
+        if "=" not in item:
+            entries.append((item, []))
+            continue
+        assignments = entries[-1][1] if entries else None
+        if assignments is None:
+            raise ConfigError(f"{item!r} is not a file, and it does not come after a job template name")
+        assignments.append(item)
+
+    project: ProjectConfig | None = None
+    jobs: list[LoadedJob] = []
+    for item, assignments in entries:
+        if assignments is None:
+            spec = load_job_file(Path(item), context.presets, ADAPTERS)
+            jobs.append(LoadedJob(item, spec, queue or "default"))
+            continue
+
+        project = project or ProjectConfig.find(Path.cwd(), context.presets)
+        if project is None or item not in project.jobs:
+            where = f"{project.path} has no job template with that name" if project else "there is no project file here"
+            known = f" (known: {', '.join(sorted(project.jobs))})" if project and project.jobs else ""
+            raise ConfigError(f"{item!r} is not a job file, and {where}{known}")
+
+        specs = expand(project, item, parse_assignments(assignments), context.presets, ADAPTERS)
+        job_queue = queue or template_queue(project.jobs[item]) or "default"
+        jobs.extend(LoadedJob(f"template {item}", spec, job_queue) for spec in specs)
+
+    for job in jobs:
+        missing = missing_tools(job.spec, context.settings, ADAPTERS)
         if missing:
-            print(f"warning: {path}: not found: {', '.join(missing)}. The job will fail.", file=sys.stderr)
-    return specs
+            print(f"warning: {job.source}: not found: {', '.join(missing)}. The job will fail.", file=sys.stderr)
+    return jobs
 
 
 def resolve_python(script: Path, python: Path | None) -> Path:

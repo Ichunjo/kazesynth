@@ -1,12 +1,9 @@
-from pathlib import Path
-
 from ...client import RemoteScheduler
-from ...model import JobSpec
 from ...server import serve_jobs
-from ..helpers import Context, Printer, load_specs
+from ..helpers import Context, LoadedJob, Printer, load_jobs
 
 
-async def run(*job_files: Path, queue: str = "default", background: bool = False) -> int:
+async def run(*items: str, queue: str | None = None, background: bool = False) -> int:
     """
     Run queued jobs until nothing more can run.
 
@@ -15,35 +12,45 @@ async def run(*job_files: Path, queue: str = "default", background: bool = False
     ```bash
     kaze run                # run the jobs already queued
     kaze run ep01.toml      # add a job, then run the queue
+    kaze run show ep=01..12 # add the jobs of the job template "show", then run the queue
     kaze run --background   # run them in the background; you can close the terminal
     ```
 
     While it runs, the TUI and `kaze stop` can talk to it.
 
     Args:
-        job_files: Job files (TOML) to add before the run. Optional.
-        queue: Queue for the added job files.
+        items: Job files (TOML), or job template names followed by their key=values, to add before the run. Optional.
+        queue: Queue for the added jobs. Default: the queue of the template, then the default queue.
         background: Run the jobs in a background process, which exits when nothing more can run.
-            If a Kazé process is already running jobs, the job files are added to it.
+            If a Kazé process is already running jobs, the jobs are added to it.
     """
     ctx = Context.get()
-    specs = load_specs(ctx, job_files)
+    jobs = load_jobs(ctx, items, queue)
     if background:
-        return await _run_in_background(ctx, specs, queue)
+        return await _run_in_background(ctx, jobs)
 
     printer = Printer()
-    jobs = [(spec, queue) for spec in specs]
-    await serve_jobs(ctx.paths, ctx.settings, ctx.worker, background=False, jobs=jobs, on_event=printer.scheduler_event)
+    for job in jobs:
+        printer.line(f"{job.spec.name} ({job.source}): queue {job.queue}")
+
+    await serve_jobs(
+        ctx.paths,
+        ctx.settings,
+        ctx.worker,
+        background=False,
+        jobs=[(job.spec, job.queue) for job in jobs],
+        on_event=printer.scheduler_event,
+    )
     printer.finish()
     return 0
 
 
-async def _run_in_background(ctx: Context, specs: list[JobSpec], queue: str) -> int:
+async def _run_in_background(ctx: Context, jobs: list[LoadedJob]) -> int:
     async with RemoteScheduler(ctx.paths) as client:
         info = await client.connect(start=True)
-        for spec in specs:
-            job_id = await client.add_job(spec, queue)
-            print(f"job {job_id}: {spec.name} added to queue {queue}")
+        for job in jobs:
+            job_id = await client.add_job(job.spec, job.queue)
+            print(f"job {job_id}: {job.spec.name} ({job.source}) added to queue {job.queue}")
 
     where = "in the background" if info.background else "in another terminal"
     print(f"Kazé runs the jobs {where} (pid {info.pid}). `kaze jobs` lists them; `kaze stop` stops them.")

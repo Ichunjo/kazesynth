@@ -15,7 +15,18 @@ from textual.app import App, ComposeResult
 from textual.command import CommandList, CommandPalette
 from textual.geometry import Region
 from textual.pilot import Pilot
-from textual.widgets import Button, Checkbox, DataTable, Input, OptionList, ProgressBar, Select, Static, TextArea
+from textual.widgets import (
+    Button,
+    Checkbox,
+    DataTable,
+    Input,
+    OptionList,
+    ProgressBar,
+    Select,
+    SelectionList,
+    Static,
+    TextArea,
+)
 
 from kazesynth.adapters import ADAPTERS, Adapter, OptionValue, options_to_args
 from kazesynth.config import Settings, save_preset
@@ -39,6 +50,7 @@ from kazesynth.store import Store
 from kazesynth.ui.app import KazeApp
 from kazesynth.ui.base import selected_row_key
 from kazesynth.ui.dialogs import ChoiceDialog, ConfirmDialog, PromptDialog
+from kazesynth.ui.screens.batch import BatchScreen
 from kazesynth.ui.screens.jobs import JobDetailScreen, JobsScreen, TaskLog
 from kazesynth.ui.screens.menu import MainMenu
 from kazesynth.ui.screens.new_job import NewJobScreen
@@ -814,6 +826,85 @@ async def test_import_uses_the_project_of_the_job_file(
         await import_job(job_project / "ep02.toml")
         await wait_for(pilot, lambda: any("unknown preset 'tui-only'" in message for message in messages))
         assert len(app.store.list_jobs()) == 1
+
+
+async def test_batch_adds_the_selected_jobs_of_a_template(
+    tmp_path: Path, worker: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = tmp_path / "show"
+    project.mkdir()
+    (project / "kaze.toml").write_text(
+        '[jobs.show]\nname = "Show - {ep}"\nscript = "ep{ep}.vpy"\nqueue = "night"\n'
+        '[[jobs.show.track]]\nnode = 0\npreset = "fv"\n'
+        '[jobs.movie]\nscript = "movie.vpy"\n[[jobs.movie.track]]\nnode = 0\ntool = "fake-audio"\n',
+        encoding="utf-8",
+    )
+    for name in ("ep01.vpy", "ep02.vpy", "ep10.vpy"):
+        (project / name).write_text("", encoding="utf-8")
+    app = make_app(tmp_path, worker, project_dir=project)
+    # /batch reads the presets again, so "fv" must be on disk too.
+    save_preset(app.paths.presets_dir, "fv", EncoderSettings("fake-video"))
+    app.store.ensure_queue("night", on_failure=OnFailure.STOP)
+    app.store.update_queue("night", paused=True)  # the jobs must stay pending
+    messages: list[str] = []
+
+    def notify(message: str, **_: object) -> None:
+        messages.append(message)
+
+    monkeypatch.setattr(app, "notify", notify)
+
+    async with app.run_test(size=SIZE) as pilot:
+        await connected(pilot, app)
+        app.action_batch_jobs()
+        await wait_for(pilot, lambda: isinstance(app.screen, BatchScreen) and bool(app.screen.query("#batch-jobs")))
+        screen = app.screen
+        jobs = screen.query_one("#batch-jobs", SelectionList)
+        assert screen.query_one("#template", Select).value == "movie"
+        await wait_for(pilot, lambda: jobs.option_count == 1)
+        assert screen.query_one("#queue", Input).value == "default"
+
+        screen.query_one("#template", Select).value = "show"
+        await wait_for(pilot, lambda: jobs.option_count == 3)
+        assert screen.query_one("#queue", Input).value == "night", "the queue of the template"
+        assert "Show - 10" in str(jobs.get_option_at_index(2).prompt), "found from the files, in natural order"
+
+        values = screen.query_one("#values", Input)
+        values.value = "ep=01..03,"
+        await wait_for(pilot, lambda: jobs.option_count == 0)
+        assert "empty value" in str(screen.query_one("#batch-error", Static).render())
+
+        values.value = "ep=01..03"
+        await wait_for(pilot, lambda: jobs.option_count == 3)
+        jobs.deselect(1)
+        screen.query_one("#queue", Input).focus()
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: isinstance(app.screen, JobsScreen))
+
+        assert [(job.spec.name, job.queue) for job in app.store.list_jobs()] == [
+            ("Show - 01", "night"),
+            ("Show - 03", "night"),
+        ]
+        assert "2 job(s) added to queue night." in messages
+        await header_ready(pilot, app)
+
+
+async def test_batch_without_a_template(tmp_path: Path, worker: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = tmp_path / "show"
+    project.mkdir()
+    (project / "kaze.toml").write_text('[presets.a]\ntool = "fake-video"\n', encoding="utf-8")
+    app = make_app(tmp_path, worker, project_dir=project)
+    messages: list[str] = []
+
+    def notify(message: str, **_: object) -> None:
+        messages.append(message)
+
+    monkeypatch.setattr(app, "notify", notify)
+
+    async with app.run_test(size=SIZE) as pilot:
+        app.action_batch_jobs()
+        await pilot.pause()
+        assert isinstance(app.screen, MainMenu)
+        assert messages == [f"No job template: add a [jobs.<name>] table to {(project / 'kaze.toml').resolve()}."]
 
 
 def _video_node(index: int, fmt: str, problem: str | None) -> VideoNodeInfo:

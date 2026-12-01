@@ -107,3 +107,65 @@ def test_cancel_without_a_process(tmp_path: Path, capsys: pytest.CaptureFixture[
             assert job is not None
             assert job.state == State.CANCELLED
         assert store.tasks(left_by_crash)[0].state == State.CANCELLED
+
+
+PROJECT = """
+[jobs.show]
+name = "Show - {ep}"
+script = "{ep}.py"
+queue = "night"
+[[jobs.show.track]]
+node = 0
+tool = "flac"
+"""
+
+
+def _jobs() -> list[tuple[str, str]]:
+    with Store(default_paths().database, ADAPTERS) as store:
+        return [(job.spec.name, job.queue) for job in store.list_jobs()]
+
+
+def test_add_job_template(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    (tmp_path / "kaze.toml").write_text(PROJECT, encoding="utf-8")
+    (tmp_path / "movie.toml").write_text('script = "movie.py"\n[[track]]\nnode = 0\ntool = "flac"\n', encoding="utf-8")
+    (tmp_path / "03.py").write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["add", "show", "ep=01..02", "movie.toml", "show"]) == 0
+    assert "Show - 01 (template show) added to queue night" in capsys.readouterr().out
+    assert _jobs() == [
+        ("Show - 01", "night"),
+        ("Show - 02", "night"),
+        ("movie", "default"),
+        ("Show - 03", "night"),  # found from the files
+    ]
+
+    assert main(["add", "show", "ep=04", "--queue", "day"]) == 0
+    assert _jobs()[-1] == ("Show - 04", "day"), "--queue wins over the queue of the template"
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["movie"], r"'movie' is not a job file, and .*kaze.toml has no job template with that name \(known: show\)"),
+        (["ep=01"], "'ep=01' is not a file, and it does not come after a job template name"),
+        (["show", "ep=01", "ep=02"], "ep is given twice"),
+    ],
+)
+def test_add_bad_job_template(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], args: list[str], message: str
+) -> None:
+    (tmp_path / "kaze.toml").write_text(PROJECT, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["add", *args]) == 1
+    assert re.search(message, capsys.readouterr().err)
+    assert _jobs() == []
+
+
+def test_add_without_a_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert main(["add", "show"]) == 1
+    assert "'show' is not a job file, and there is no project file here" in capsys.readouterr().err

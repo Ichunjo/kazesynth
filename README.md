@@ -110,6 +110,48 @@ A change to the global preset also changes the project presets built on it.
 
   To change or delete a project preset, you must edit the file. Kazé never writes to it.
 
+## Job templates
+
+A project file can also have job templates, so you do not write one job file for each episode.
+A job template is a job file in a `[jobs.<name>]` table, with `{name}` placeholders in its strings:
+
+```toml
+# kaze.toml
+[jobs.show]
+name = "Show - {ep}"
+script = "ep{ep}.py"
+queue = "night" # optional: the queue for these jobs
+# args = { episode = "{ep}" } # for one script that gets the episode as an argument
+
+[[jobs.show.track]]
+node = 0
+preset = "x265-show"
+
+[jobs.show.mux]
+output = "out/Show - {ep}.mkv"
+```
+
+```bash
+kaze add show ep=01..12        # 12 jobs; "01" sets the zero padding
+kaze add show ep=01..03,07,SP  # ranges and values can mix
+kaze add show ep=01..12 ver=v2 # a key with one value gives it to every job
+kaze add show                  # find ep from the files that match script
+kaze run show ep=05            # kaze run accepts the same items
+```
+
+- `kaze add` and `kaze run` look for templates in the project of the current folder.
+  You can mix job files and templates in one command.
+- Without values, Kazé finds them from the files that match `script`, in natural order (`2` before `10`).
+  A placeholder matches any text, so use a pattern that only matches episode scripts: `ep{ep}.py` or `{ep}/main.py`, not `{ep}.py` next to `common.py`.
+- Every placeholder needs values, and every key must be a placeholder of the template. A typo is an error.
+- Relative paths start at the folder of the project file.
+- Without `name`, a job is named after the template and its values, like `show_01`.
+- The queue is `--queue`, then the `queue` of the template, then the default queue.
+- `{{` and `}}` give literal braces.
+- The values are copied into each job when you add it, like presets.
+
+In the TUI, `/batch` shows the jobs of a template before it adds them, and you can skip the ones you do not want.
+
 ## Flags added for x264 and x265
 
 Kazé reads the props of frame 0 and adds these flags:

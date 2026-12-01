@@ -20,6 +20,7 @@ from .base import PathSuggester, SchedulerUpdate
 from .commands import SlashCommands
 from .dialogs import ChoiceDialog, PromptDialog
 from .live import LiveState
+from .screens.batch import BatchScreen
 from .screens.jobs import JobsScreen
 from .screens.menu import MainMenu
 from .screens.new_job import NewJobScreen
@@ -125,6 +126,15 @@ class KazeApp(App[None]):
 
     def action_new_job(self) -> None:
         self._open(NewJobScreen())
+
+    def action_batch_jobs(self) -> None:
+        """Open ``/batch``, with the project file read again, since the user may have just edited it."""
+        self.reload_presets()
+        if self.project is None or not self.project.jobs:
+            where = self.project.path if self.project is not None else "kaze.toml or pyproject.toml"
+            self.notify(f"No job template: add a [jobs.<name>] table to {where}.", severity="warning", timeout=10)
+            return
+        self._open(BatchScreen(self.project))
 
     def action_show_queues(self) -> None:
         self._open(QueuesScreen())
