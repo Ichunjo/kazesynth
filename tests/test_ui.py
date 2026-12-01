@@ -134,6 +134,28 @@ async def wait_for(pilot: Pilot[None], condition: Callable[[], bool], seconds: f
         await pilot.pause(0.05)
 
 
+async def header_ready(pilot: Pilot[None], app: KazeApp) -> None:
+    """
+    Wait until the header of the top screen has set its title.
+
+    When ``Header`` mounts, it queues title updates on the app and on the screen (``call_next``).
+    If the app stops before they run, Textual raises ``NoMatches``, because it only ignores ``NoScreen``.
+    So a test that ends just after a new screen opens waits for this first.
+    """
+
+    def title_shown() -> bool:
+        titles = app.screen.query("HeaderTitle")
+        return bool(titles) and app.title in str(titles.first(Static).content)
+
+    # A shown title means the header has mounted and queued all its updates.
+    await wait_for(pilot, title_shown)
+    # Each queue runs in order, so the updates have run once these markers have.
+    done: set[str] = set()
+    app.call_next(done.add, "app")
+    app.screen.call_next(done.add, "screen")
+    await wait_for(pilot, lambda: len(done) == 2)
+
+
 async def test_menu_and_slash_commands(tmp_path: Path, worker: Path) -> None:
     app = make_app(tmp_path, worker)
 
@@ -157,6 +179,7 @@ async def test_menu_and_slash_commands(tmp_path: Path, worker: Path) -> None:
             await wait_for(pilot, lambda name=name: only_hit_is(name))
             await pilot.press("enter")
             await wait_for(pilot, lambda screen=screen: isinstance(app.screen, screen))
+            await header_ready(pilot, app)
         # Opening a section from another section does not stack screens.
         assert [type(s).__name__ for s in app.screen_stack[1:]] == ["MainMenu", "SettingsScreen"]
 
@@ -1107,6 +1130,7 @@ async def test_edit_job_keeps_what_the_wizard_does_not_show(tmp_path: Path, work
         assert screen.query_one("#mux-name", Input).value == "Episode 01 [final].mkv"
         screen._add_job()
         await wait_for(pilot, lambda: isinstance(app.screen, JobsScreen))
+        await header_ready(pilot, app)
 
         job = app.store.get_job(job_id)
         assert job is not None
