@@ -55,6 +55,8 @@ kaze stop                   # stop the process that runs jobs
 
 `kaze --help` lists all the commands. Only one Kazé process runs jobs at a time, and the TUI and the other commands talk to it.
 
+In the TUI, `/import` adds a job file. It asks for the file, then for the queue, like `kaze add FILE --queue NAME`.
+
 Without `python` in the job, Kazé uses a `.venv` or `venv` folder next to the script or in a parent folder.
 If it finds none, it tries the last interpreter used for that folder.
 After that, it uses `default_python` from the settings.

@@ -5,13 +5,14 @@ from typing import ClassVar, override
 from textual.app import App
 from textual.binding import Binding
 from textual.screen import Screen
+from textual.suggester import SuggestFromList
 
 from ..adapters import ADAPTERS, Adapter
 from ..client import DaemonStarter, RemoteScheduler, start_daemon
 from ..config import ConfigError, ProjectConfig, Settings, load_presets
 from ..exception import DaemonError
 from ..jobfile import load_job_file
-from ..model import EncoderSettings
+from ..model import EncoderSettings, JobSpec
 from ..paths import Paths, default_paths
 from ..scheduler import SchedulerEvent
 from ..store import Store
@@ -146,23 +147,26 @@ class KazeApp(App[None]):
         self._open(SettingsScreen())
 
     def action_import_job(self) -> None:
-        async def add(text: str | None) -> None:
+        def load(text: str | None) -> None:
             if not text or not text.strip():
                 return
 
             try:
                 # Not self.presets: the job file's own project adds its presets, not the TUI's project.
-                spec = load_job_file(Path(text.strip()).expanduser(), self.global_presets, self.adapters)  # noqa: ASYNC240 - a small file
+                spec = load_job_file(Path(text.strip()).expanduser(), self.global_presets, self.adapters)
             except (ConfigError, OSError) as error:
                 self.notify(str(error), severity="error", timeout=10)
                 return
 
-            job_id = await self.call(self.scheduler.add_job(spec))
-            if job_id is not None:
-                self.notify(f"Job {job_id} ({spec.name}) added to the default queue.")
+            async def add(queue: str | None) -> None:
+                if queue is not None:
+                    await self._add_imported_job(spec, queue.strip() or "default")
+
+            queues = sorted({queue.name for queue in self.store.list_queues()} | {"default"})
+            self.push_screen(PromptDialog("Queue", "default", suggester=SuggestFromList(queues)), add)
 
         prompt = PromptDialog("Job file to add (TOML)", suggester=PathSuggester(frozenset({".toml"})))
-        self.push_screen(prompt, add)
+        self.push_screen(prompt, load)
 
     @override
     async def action_quit(self) -> None:
@@ -177,6 +181,20 @@ class KazeApp(App[None]):
 
         choices = [("Keep running in background", "keep"), ("Stop jobs and quit", "stop"), ("Stay", "stay")]
         self.push_screen(ChoiceDialog(f"{running} job(s) are running.", choices), answer)
+
+    async def _add_imported_job(self, spec: JobSpec, queue: str) -> None:
+        if (job_id := await self.call(self.scheduler.add_job(spec, queue))) is None:
+            return
+
+        self.notify(f"Job {job_id} ({spec.name}) added to queue {queue}.")
+
+        record = self.store.get_queue(queue)
+        if record is not None and record.paused:
+            self.notify(
+                f"Queue '{queue}' is paused: the job will start when you resume it (Queues screen, p).",
+                severity="warning",
+                timeout=10,
+            )
 
     async def _leave(self, *, stop_jobs: bool) -> None:
         self._quitting = True

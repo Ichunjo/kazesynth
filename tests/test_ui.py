@@ -799,8 +799,8 @@ async def test_import_uses_the_project_of_the_job_file(
             f'script = "{name}.vpy"\n[[track]]\nnode = 0\npreset = "{preset}"\n', encoding="utf-8"
         )
     app = make_app(tmp_path, worker, project_dir=tui_project)
-    app.store.ensure_queue("default", on_failure=OnFailure.STOP)
-    app.store.update_queue("default", paused=True)  # the job must stay pending
+    app.store.ensure_queue("night", on_failure=OnFailure.STOP)
+    app.store.update_queue("night", paused=True)  # the job must stay pending
     messages: list[str] = []
 
     def notify(message: str, **_: object) -> None:
@@ -808,23 +808,43 @@ async def test_import_uses_the_project_of_the_job_file(
 
     monkeypatch.setattr(app, "notify", notify)
 
-    async def import_job(path: Path) -> None:
-        app.action_import_job()
+    async def prompt() -> Input:
         await wait_for(pilot, lambda: isinstance(app.screen, PromptDialog) and bool(app.screen.query("#value")))
-        app.screen.query_one("#value", Input).value = str(path)
+        return app.screen.query_one("#value", Input)
+
+    async def answer(value: str) -> None:
+        dialog = app.screen
+        (await prompt()).value = value
         await pilot.press("enter")
+        await wait_for(pilot, lambda: app.screen is not dialog)
 
     async with app.run_test(size=SIZE) as pilot:
         await connected(pilot, app)
         assert app.presets["show"].options == {"crf": 1}
 
-        await import_job(job_project / "ep01.toml")
+        app.action_import_job()
+        await answer(str(job_project / "ep01.toml"))
+        assert (await prompt()).value == "default"
+        await answer("night")
         await wait_for(pilot, lambda: len(app.store.list_jobs()) == 1)
-        assert app.store.list_jobs()[0].spec.tracks[0].encoder.options == {"crf": 2}
+        job = app.store.list_jobs()[0]
+        assert job.queue == "night"
+        assert job.spec.tracks[0].encoder.options == {"crf": 2}
+        assert any(message.startswith("Queue 'night' is paused") for message in messages)
+
+        # Escape on the queue prompt adds nothing.
+        app.action_import_job()
+        await answer(str(job_project / "ep01.toml"))
+        await prompt()
+        await pilot.press("escape")
+        await wait_for(pilot, lambda: not isinstance(app.screen, PromptDialog))
+        assert len(app.store.list_jobs()) == 1
 
         # Like `kaze add`, the job file cannot use the presets of the TUI's project.
-        await import_job(job_project / "ep02.toml")
+        app.action_import_job()
+        await answer(str(job_project / "ep02.toml"))
         await wait_for(pilot, lambda: any("unknown preset 'tui-only'" in message for message in messages))
+        assert not isinstance(app.screen, PromptDialog)  # no queue prompt for a file that does not load
         assert len(app.store.list_jobs()) == 1
 
 
