@@ -28,6 +28,9 @@ class X264(Adapter):
     known_options = (
         OptionSpec("preset", OptionKind.TEXT, "placebo", "Speed against compression", X26X_PRESETS),
         # Frame-type
+        # Text, because x264 also takes "infinite".
+        OptionSpec("keyint", OptionKind.TEXT, None, "Maximum GOP size", (("infinite", ""),)),
+        OptionSpec("min-keyint", OptionKind.INT, None, "Minimum GOP size"),
         OptionSpec("bframes", OptionKind.INT, 16, "Maximum consecutive B-frames (0 to 16)"),
         flag("open-gop", False, "Open GOPs", false_flag=False),
         OptionSpec("ref", OptionKind.INT, 16, "Reference frames (1 to 16)"),

@@ -54,6 +54,8 @@ class X265(Adapter):
         flag("b-intra", True, "Intra modes in B-frames"),
         # Slice decision
         flag("open-gop", False, "Open GOPs"),
+        OptionSpec("keyint", OptionKind.INT, None, "Maximum GOP size", ((-1, "infinite"),)),
+        OptionSpec("min-keyint", OptionKind.INT, None, "Scenecuts closer than this become I-frames, not IDR"),
         OptionSpec("rc-lookahead", OptionKind.INT, 60, "Frames to look ahead for frame types"),
         OptionSpec("bframes", OptionKind.INT, 12, "Maximum consecutive B-frames (0 to 16)"),
         # Rate control

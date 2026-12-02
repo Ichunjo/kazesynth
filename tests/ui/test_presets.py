@@ -109,7 +109,7 @@ async def test_options_table_is_redrawn_when_the_tool_dropdown_changes(paths: Pa
 
 async def test_edit_preset_moves_options_without_a_row_to_extra_args(paths: Paths, worker: Path) -> None:
     app = make_app(paths, worker)
-    options: dict[str, OptionValue] = {"crf": 18, "keyint": 240, "no-fast-pskip": True, "mbtree": False}
+    options: dict[str, OptionValue] = {"crf": 18, "scenecut": 40, "no-fast-pskip": True, "mbtree": False}
     preset = EncoderSettings("x264", options=options, extra_args=("--qpfile", "q.txt"))
     path = save_preset(app.paths.presets_dir, "mine", preset)
 
@@ -120,7 +120,7 @@ async def test_edit_preset_moves_options_without_a_row_to_extra_args(paths: Path
         screen = app.screen
         assert isinstance(screen, PresetEditScreen)
         assert screen._values == {"crf": 18, "mbtree": False}
-        assert screen.query_one("#extra", TextArea).text == "--keyint\n240\n--no-fast-pskip\n--qpfile\nq.txt"
+        assert screen.query_one("#extra", TextArea).text == "--scenecut\n40\n--no-fast-pskip\n--qpfile\nq.txt"
         table = screen.query_one("#known", DataTable)
         assert str(table.get_cell("trellis", "value")) == "unset"
         await pilot.press("ctrl+s")
@@ -129,7 +129,7 @@ async def test_edit_preset_moves_options_without_a_row_to_extra_args(paths: Path
     assert data == {
         "tool": "x264",
         "options": {"crf": 18, "mbtree": False},
-        "extra_args": ["--keyint", "240", "--no-fast-pskip", "--qpfile", "q.txt"],
+        "extra_args": ["--scenecut", "40", "--no-fast-pskip", "--qpfile", "q.txt"],
     }
 
 
