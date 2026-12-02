@@ -119,5 +119,5 @@ ignore = ["B009", "B010"]
 preset = "strict"
 min-severity = "info"
 project-includes = ["src", "tests"]
-search-path = ["src", "stubs"]
+search-path = ["src", "stubs", "."]
 python-version = "3.15"

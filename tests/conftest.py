@@ -15,11 +15,10 @@ from pathlib import Path
 
 import pytest
 
+from kazesynth.paths import Paths, default_paths
 from kazesynth.workerpkg import worker_path
 
-TESTS_DIR = Path(__file__).parent
-SCRIPTS_DIR = TESTS_DIR / "scripts"
-FIXTURES_DIR = TESTS_DIR / "fixtures"
+from .helpers import PATTERNS
 
 
 @pytest.fixture(autouse=True)
@@ -28,6 +27,12 @@ def isolated_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.
     home = tmp_path_factory.mktemp("kaze-home")
     monkeypatch.setenv("KAZE_HOME", str(home))
     return home
+
+
+@pytest.fixture
+def paths(isolated_home: Path) -> Paths:
+    """The app's folders, inside the temporary ``KAZE_HOME``."""
+    return default_paths()
 
 
 @pytest.fixture(scope="session")
@@ -58,4 +63,4 @@ def vspipe(vs_python: Path) -> str:
 
 @pytest.fixture(scope="session")
 def patterns_script() -> Path:
-    return SCRIPTS_DIR / "patterns.vpy"
+    return PATTERNS

@@ -8,14 +8,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import sys
-from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
+from collections.abc import AsyncGenerator
 from pathlib import Path
-from typing import ClassVar, override
 
 import pytest
 
-from kazesynth.adapters import Adapter, OptionValue, options_to_args
 from kazesynth.client import RemoteScheduler
 from kazesynth.config import Settings
 from kazesynth.control import CONTROL_VERSION, HOST, LINE_LIMIT, decode, encode, read_info
@@ -23,77 +20,11 @@ from kazesynth.exception import AlreadyRunningError, DaemonError
 from kazesynth.lock import InstanceLock
 from kazesynth.model import EncoderSettings, JobSpec, OnFailure, State, TrackSpec
 from kazesynth.paths import Paths
-from kazesynth.runner import MuxProgress, Progress
-from kazesynth.scheduler import (
-    CLOSED_REASON,
-    JobChanged,
-    JobPaused,
-    QueueChanged,
-    SchedulerEvent,
-    TaskChanged,
-    TaskOutput,
-)
+from kazesynth.scheduler import CLOSED_REASON, JobChanged, JobPaused, QueueChanged, TaskChanged
 from kazesynth.server import serve_jobs
 from kazesynth.store import Store
-from kazesynth_worker.protocol import NodeInfo, OutputFormat
 
-TESTS_DIR = Path(__file__).parent
-
-
-class FakeVideo(Adapter):
-    """Runs tests/fake_encoder.py, like in test_scheduler.py."""
-
-    name: ClassVar[str] = "fake-video"
-    input_format: ClassVar[OutputFormat] = OutputFormat.Y4M
-    default_binary: ClassVar[str] = sys.executable
-    extension: ClassVar[str] = ".bin"
-
-    @override
-    def build_args(
-        self,
-        binary: str,
-        output: Path,
-        node: NodeInfo,
-        *,
-        options: Mapping[str, OptionValue],
-        extra_args: Sequence[str],
-    ) -> list[str]:
-        return [binary, str(TESTS_DIR / "fake_encoder.py"), *options_to_args(options), "--output", str(output)]
-
-
-FAKES: dict[str, Adapter] = {"fake-video": FakeVideo()}
-
-
-class Recorder:
-    """Collects the events a client receives. ``wait_until`` waits for a condition on them."""
-
-    def __init__(self) -> None:
-        self.events: list[SchedulerEvent] = []
-        self._wake = asyncio.Event()
-
-    def __call__(self, event: SchedulerEvent) -> None:
-        self.events.append(event)
-        self._wake.set()
-
-    async def wait_until(self, condition: Callable[[], bool], seconds: float = 30.0) -> None:
-        async with asyncio.timeout(seconds):
-            while not condition():
-                await self._wake.wait()
-                self._wake.clear()
-
-    def job_states(self, job_id: int) -> list[State]:
-        return [e.state for e in self.events if isinstance(e, JobChanged) and e.job_id == job_id]
-
-    def has_progress(self, job_id: int) -> bool:
-        return any(
-            isinstance(e, TaskOutput) and e.job_id == job_id and isinstance(e.event, Progress | MuxProgress)
-            for e in self.events
-        )
-
-
-def make_paths(tmp_path: Path) -> Paths:
-    root = tmp_path / "home"
-    return Paths(config=root / "config", data=root / "data", cache=root / "cache", logs=root / "logs")
+from .helpers import FAKES, SchedulerRecorder, slow_spec
 
 
 async def start_host(paths: Paths, worker: Path, *, grace: float | None = 60.0) -> asyncio.Task[None]:
@@ -116,30 +47,16 @@ async def stop_host(host: asyncio.Task[None]) -> None:
 
 
 @pytest.fixture
-async def host(tmp_path: Path, worker: Path) -> AsyncGenerator[Paths]:
-    paths = make_paths(tmp_path)
+async def host(paths: Paths, worker: Path) -> AsyncGenerator[Paths]:
     task = await start_host(paths, worker)
     yield paths
     await stop_host(task)
 
 
-async def connected(paths: Paths, recorder: Recorder | None = None) -> RemoteScheduler:
-    client = RemoteScheduler(paths, on_event=recorder or Recorder())
+async def connected(paths: Paths, recorder: SchedulerRecorder | None = None) -> RemoteScheduler:
+    client = RemoteScheduler(paths, on_event=recorder or SchedulerRecorder())
     assert await client.connect(start=False)
     return client
-
-
-def _slow_spec(vs_python: Path, out: Path) -> JobSpec:
-    """One video track that takes a few seconds."""
-    return JobSpec(
-        name="slow",
-        script=TESTS_DIR / "scripts" / "long.vpy",
-        python=vs_python,
-        script_args={"frames": "3000"},
-        tracks=(
-            TrackSpec(node=0, encoder=EncoderSettings("fake-video", options={"chunk-delay": 0.01}), output=out / "v"),
-        ),
-    )
 
 
 def _failing_spec(tmp_path: Path) -> JobSpec:
@@ -153,7 +70,7 @@ def _failing_spec(tmp_path: Path) -> JobSpec:
 
 
 async def test_requests_and_events(host: Paths, tmp_path: Path) -> None:
-    recorder = Recorder()
+    recorder = SchedulerRecorder()
     client = await connected(host, recorder)
     info = client.info
     assert info is not None
@@ -202,8 +119,7 @@ async def test_bad_hello_is_refused(host: Paths) -> None:
         writer.close()
 
 
-async def test_connect_without_a_host(tmp_path: Path) -> None:
-    paths = make_paths(tmp_path)
+async def test_connect_without_a_host(paths: Paths) -> None:
 
     class Exited:
         def poll(self) -> int | None:
@@ -225,8 +141,7 @@ async def test_connect_without_a_host(tmp_path: Path) -> None:
     assert started == [paths]
 
 
-async def test_connect_starts_a_host(tmp_path: Path, worker: Path) -> None:
-    paths = make_paths(tmp_path)
+async def test_connect_starts_a_host(paths: Paths, worker: Path) -> None:
     tasks: list[asyncio.Task[None]] = []
 
     class Running:
@@ -246,8 +161,7 @@ async def test_connect_starts_a_host(tmp_path: Path, worker: Path) -> None:
     await tasks[0]
 
 
-async def test_stop_ends_the_host(tmp_path: Path, worker: Path) -> None:
-    paths = make_paths(tmp_path)
+async def test_stop_ends_the_host(paths: Paths, worker: Path) -> None:
     task = await start_host(paths, worker)
     client = await connected(paths)
     await client.stop()
@@ -264,8 +178,7 @@ async def test_only_one_host(host: Paths, worker: Path) -> None:
         await serve_jobs(host, Settings(), worker, background=True, adapters=FAKES)
 
 
-async def test_idle_host_waits_for_its_clients(tmp_path: Path, worker: Path) -> None:
-    paths = make_paths(tmp_path)
+async def test_idle_host_waits_for_its_clients(paths: Paths, worker: Path) -> None:
     task = await start_host(paths, worker, grace=0.2)
     client = await connected(paths)
     with pytest.raises(TimeoutError):
@@ -278,8 +191,7 @@ async def test_idle_host_waits_for_its_clients(tmp_path: Path, worker: Path) -> 
     assert read_info(paths.daemon_file) is None
 
 
-async def test_without_grace_an_idle_host_returns(tmp_path: Path, worker: Path) -> None:
-    paths = make_paths(tmp_path)
+async def test_without_grace_an_idle_host_returns(paths: Paths, worker: Path) -> None:
     async with asyncio.timeout(10):
         await serve_jobs(paths, Settings(), worker, background=False, adapters=FAKES)
     assert read_info(paths.daemon_file) is None
@@ -289,16 +201,16 @@ async def test_without_grace_an_idle_host_returns(tmp_path: Path, worker: Path) 
 
 
 async def test_pause_cancel_and_replay(vs_python: Path, host: Paths, tmp_path: Path) -> None:
-    first = Recorder()
+    first = SchedulerRecorder()
     client = await connected(host, first)
-    job_id = await client.add_job(_slow_spec(vs_python, tmp_path / "out"))
+    job_id = await client.add_job(slow_spec(vs_python, tmp_path / "out"))
     await first.wait_until(lambda: first.has_progress(job_id))
     assert client.is_active(job_id)
     await client.pause_job(job_id)
     assert client.is_paused(job_id)
 
     # A client that connects late gets the state of the running job at once.
-    late = Recorder()
+    late = SchedulerRecorder()
     other = await connected(host, late)
     await late.wait_until(lambda: other.is_paused(job_id))
     assert other.is_active(job_id)
@@ -317,12 +229,11 @@ async def test_pause_cancel_and_replay(vs_python: Path, host: Paths, tmp_path: P
     await other.close()
 
 
-async def test_stop_cancels_running_jobs(vs_python: Path, tmp_path: Path, worker: Path) -> None:
-    paths = make_paths(tmp_path)
+async def test_stop_cancels_running_jobs(vs_python: Path, paths: Paths, tmp_path: Path, worker: Path) -> None:
     task = await start_host(paths, worker)
-    recorder = Recorder()
+    recorder = SchedulerRecorder()
     client = await connected(paths, recorder)
-    job_id = await client.add_job(_slow_spec(vs_python, tmp_path / "out"))
+    job_id = await client.add_job(slow_spec(vs_python, tmp_path / "out"))
     await recorder.wait_until(lambda: recorder.has_progress(job_id))
     await client.stop()
     async with asyncio.timeout(10):

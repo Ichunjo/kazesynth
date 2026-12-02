@@ -8,116 +8,35 @@ import json
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import ClassVar, override
+from typing import override
 
 import pytest
 
-from kazesynth.adapters import ADAPTERS, Adapter, OptionValue, options_to_args
+from kazesynth.adapters import ADAPTERS, Adapter, OptionValue
 from kazesynth.config import Settings
 from kazesynth.model import EncoderSettings, JobSpec, MuxSpec, OnFailure, State, TaskKind, TrackMeta, TrackSpec
 from kazesynth.paths import Paths
 from kazesynth.runner import Progress
-from kazesynth.scheduler import (
-    CLOSED_REASON,
-    JobChanged,
-    JobPaused,
-    QueueChanged,
-    Scheduler,
-    SchedulerEvent,
-    TaskChanged,
-    TaskOutput,
-    plan_tasks,
-)
+from kazesynth.scheduler import CLOSED_REASON, JobPaused, QueueChanged, Scheduler, TaskOutput, plan_tasks
 from kazesynth.store import Store
-from kazesynth_worker.protocol import NodeInfo, OutputFormat
+from kazesynth_worker.protocol import NodeInfo
 
-TESTS_DIR = Path(__file__).parent
-PATTERNS = TESTS_DIR / "scripts" / "patterns.vpy"
-LONG = TESTS_DIR / "scripts" / "long.vpy"
-ZONES = TESTS_DIR / "scripts" / "zones.vpy"
+from .helpers import FAKES, PATTERNS, ZONES, FakeAdapter, SchedulerRecorder, slow_spec
 
 
-class _Fake(Adapter):
-    """Runs tests/fake_encoder.py. Job options become its command line options."""
+class Harness(SchedulerRecorder):
+    """A scheduler with its own store, which records the events of the scheduler."""
 
-    name: ClassVar[str] = "fake"
-    input_format: ClassVar[OutputFormat] = OutputFormat.Y4M
-    default_binary: ClassVar[str] = sys.executable
-    extension: ClassVar[str] = ".bin"
-
-    @override
-    def build_args(
-        self,
-        binary: str,
-        output: Path,
-        node: NodeInfo,
-        *,
-        options: Mapping[str, OptionValue],
-        extra_args: Sequence[str],
-    ) -> list[str]:
-        return [binary, str(TESTS_DIR / "fake_encoder.py"), *options_to_args(options), "--output", str(output)]
-
-
-class FakeVideo(_Fake):
-    name = "fake-video"
-
-
-class FakeAudio(_Fake):
-    name = "fake-audio"
-    input_format = OutputFormat.W64
-
-
-FAKES: dict[str, Adapter] = {"fake-video": FakeVideo(), "fake-audio": FakeAudio()}
-
-
-class Harness:
-    def __init__(self, tmp_path: Path, worker: Path, settings: Settings, adapters: Mapping[str, Adapter]) -> None:
-        root = tmp_path / "home"
-        self.paths = Paths(config=root / "config", data=root / "data", cache=root / "cache", logs=root / "logs")
-        self.store = Store(self.paths.database, adapters)
-        self.events: list[SchedulerEvent] = []
-        self.wake = asyncio.Event()
-        self.scheduler = Scheduler(self.store, settings, self.paths, worker, adapters=adapters, on_event=self._on_event)
-
-    def job_states(self, job_id: int) -> list[State]:
-        return [e.state for e in self.events if isinstance(e, JobChanged) and e.job_id == job_id]
-
-    def task_runs(self, job_id: int) -> list[int]:
-        """Task indexes in the order they started running."""
-        return [
-            e.index
-            for e in self.events
-            if isinstance(e, TaskChanged) and e.job_id == job_id and e.state == State.RUNNING
-        ]
-
-    def max_running_jobs(self) -> int:
-        running: set[int] = set()
-        peak = 0
-        for event in self.events:
-            if isinstance(event, JobChanged):
-                if event.state == State.RUNNING:
-                    running.add(event.job_id)
-                else:
-                    running.discard(event.job_id)
-                peak = max(peak, len(running))
-        return peak
+    def __init__(self, paths: Paths, worker: Path, settings: Settings, adapters: Mapping[str, Adapter] = FAKES) -> None:
+        super().__init__()
+        self.paths = paths
+        self.store = Store(paths.database, adapters)
+        self.scheduler = Scheduler(self.store, settings, paths, worker, adapters=adapters, on_event=self)
 
     async def run(self) -> None:
         await self.scheduler.run(until_idle=True)
-
-    def _on_event(self, event: SchedulerEvent) -> None:
-        self.events.append(event)
-        self.wake.set()
-
-
-async def wait_until(h: Harness, condition: Callable[[], bool], seconds: float = 30.0) -> None:
-    """Wait until ``condition()`` holds; scheduler events wake the wait up."""
-    async with asyncio.timeout(seconds):
-        while not condition():
-            await h.wake.wait()
-            h.wake.clear()
 
 
 def _spec(
@@ -146,21 +65,8 @@ def _spec(
     )
 
 
-def _slow_spec(vs_python: Path, out: Path, name: str) -> JobSpec:
-    """One video track that takes a few seconds."""
-    return JobSpec(
-        name=name,
-        script=LONG,
-        python=vs_python,
-        script_args={"frames": "3000"},
-        tracks=(
-            TrackSpec(node=0, encoder=EncoderSettings("fake-video", options={"chunk-delay": 0.01}), output=out / "v"),
-        ),
-    )
-
-
-async def test_job_runs_audio_first_and_succeeds(vs_python: Path, worker: Path, tmp_path: Path) -> None:
-    h = Harness(tmp_path, worker, Settings(), FAKES)
+async def test_job_runs_audio_first_and_succeeds(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
+    h = Harness(paths, worker, Settings())
     job_id = h.scheduler.add_job(_spec(vs_python, tmp_path / "out"))
     await h.run()
 
@@ -171,13 +77,13 @@ async def test_job_runs_audio_first_and_succeeds(vs_python: Path, worker: Path, 
     assert (tmp_path / "out" / "v.bin").exists()
     assert (tmp_path / "out" / "a.bin").exists()
     assert "fake encoder: read" in (h.paths.logs / f"job-{job_id}" / "task-1.log").read_text(encoding="utf-8")
-    assert any(isinstance(e, TaskOutput) and isinstance(e.event, Progress) for e in h.events)
+    assert h.has_progress(job_id)
 
 
-async def test_failure_stops_the_queue(vs_python: Path, worker: Path, tmp_path: Path) -> None:
+async def test_failure_stops_the_queue(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
     marker = tmp_path / "fail"
     marker.touch()
-    h = Harness(tmp_path, worker, Settings(on_failure=OnFailure.STOP), FAKES)
+    h = Harness(paths, worker, Settings(on_failure=OnFailure.STOP))
     failing = h.scheduler.add_job(_spec(vs_python, tmp_path / "1", video_options={"fail-if-exists": str(marker)}))
     waiting = h.scheduler.add_job(_spec(vs_python, tmp_path / "2"))
     await h.run()
@@ -190,10 +96,10 @@ async def test_failure_stops_the_queue(vs_python: Path, worker: Path, tmp_path: 
     assert any(isinstance(e, QueueChanged) and e.queue.paused for e in h.events)
 
 
-async def test_failure_continues_when_set(vs_python: Path, worker: Path, tmp_path: Path) -> None:
+async def test_failure_continues_when_set(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
     marker = tmp_path / "fail"
     marker.touch()
-    h = Harness(tmp_path, worker, Settings(on_failure=OnFailure.CONTINUE), FAKES)
+    h = Harness(paths, worker, Settings(on_failure=OnFailure.CONTINUE))
     failing = h.scheduler.add_job(_spec(vs_python, tmp_path / "1", video_options={"fail-if-exists": str(marker)}))
     second = h.scheduler.add_job(_spec(vs_python, tmp_path / "2"))
     await h.run()
@@ -202,10 +108,10 @@ async def test_failure_continues_when_set(vs_python: Path, worker: Path, tmp_pat
     assert h.job_states(second)[-1] == State.DONE
 
 
-async def test_retry_skips_done_tasks(vs_python: Path, worker: Path, tmp_path: Path) -> None:
+async def test_retry_skips_done_tasks(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
     marker = tmp_path / "fail"
     marker.touch()
-    h = Harness(tmp_path, worker, Settings(on_failure=OnFailure.CONTINUE), FAKES)
+    h = Harness(paths, worker, Settings(on_failure=OnFailure.CONTINUE))
     job_id = h.scheduler.add_job(_spec(vs_python, tmp_path / "out", video_options={"fail-if-exists": str(marker)}))
     await h.run()
     assert [t.state for t in h.store.tasks(job_id)] == [State.DONE, State.FAILED]
@@ -219,8 +125,10 @@ async def test_retry_skips_done_tasks(vs_python: Path, worker: Path, tmp_path: P
     assert h.job_states(job_id)[-1] == State.DONE
 
 
-async def test_unknown_node_fails_with_a_clear_reason(vs_python: Path, worker: Path, tmp_path: Path) -> None:
-    h = Harness(tmp_path, worker, Settings(on_failure=OnFailure.CONTINUE), FAKES)
+async def test_unknown_node_fails_with_a_clear_reason(
+    vs_python: Path, worker: Path, paths: Paths, tmp_path: Path
+) -> None:
+    h = Harness(paths, worker, Settings(on_failure=OnFailure.CONTINUE))
     job_id = h.scheduler.add_job(_spec(vs_python, tmp_path / "out", video_node=7))
     await h.run()
 
@@ -231,9 +139,11 @@ async def test_unknown_node_fails_with_a_clear_reason(vs_python: Path, worker: P
     assert "Output 7 does not exist" in job.reason
 
 
-async def test_last_node_is_the_last_output_of_the_tool_kind(vs_python: Path, worker: Path, tmp_path: Path) -> None:
+async def test_last_node_is_the_last_output_of_the_tool_kind(
+    vs_python: Path, worker: Path, paths: Paths, tmp_path: Path
+) -> None:
     # zones.vpy: 0 = video (100 frames), 1 = audio, 2 = video (10 frames).
-    h = Harness(tmp_path, worker, Settings(), FAKES)
+    h = Harness(paths, worker, Settings())
     out = tmp_path / "out"
     spec = JobSpec(
         name="job",
@@ -253,9 +163,11 @@ async def test_last_node_is_the_last_output_of_the_tool_kind(vs_python: Path, wo
     assert (out / "a.bin").exists()
 
 
-async def test_attachment_pattern_without_files_fails_the_mux(vs_python: Path, worker: Path, tmp_path: Path) -> None:
+async def test_attachment_pattern_without_files_fails_the_mux(
+    vs_python: Path, worker: Path, paths: Paths, tmp_path: Path
+) -> None:
     # mkvmerge is never started: any existing file will do.
-    h = Harness(tmp_path, worker, Settings(tools={"mkvmerge": sys.executable}), FAKES)
+    h = Harness(paths, worker, Settings(tools={"mkvmerge": sys.executable}))
     out = tmp_path / "out"
     fonts = tmp_path / "fonts" / "*.ttf"
     spec = _spec(vs_python, out)._replace(mux=MuxSpec(output=out / "job.mkv", attachments=(fonts,)))
@@ -274,8 +186,8 @@ async def test_attachment_pattern_without_files_fails_the_mux(vs_python: Path, w
 # in one pass, and each job reports "running" before it can finish.
 
 
-async def test_queue_concurrency(vs_python: Path, worker: Path, tmp_path: Path) -> None:
-    h = Harness(tmp_path, worker, Settings(), FAKES)
+async def test_queue_concurrency(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
+    h = Harness(paths, worker, Settings())
     h.store.ensure_queue("default", on_failure=OnFailure.STOP, concurrency=2)
     for number in range(2):
         h.scheduler.add_job(_spec(vs_python, tmp_path / str(number), name=f"job{number}"))
@@ -283,21 +195,23 @@ async def test_queue_concurrency(vs_python: Path, worker: Path, tmp_path: Path) 
     assert h.max_running_jobs() == 2
 
 
-async def test_global_limit_across_queues(vs_python: Path, worker: Path, tmp_path: Path) -> None:
-    h = Harness(tmp_path, worker, Settings(max_parallel_jobs=1), FAKES)
+async def test_global_limit_across_queues(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
+    h = Harness(paths, worker, Settings(max_parallel_jobs=1))
     h.scheduler.add_job(_spec(vs_python, tmp_path / "a", name="a"), queue="one")
     h.scheduler.add_job(_spec(vs_python, tmp_path / "b", name="b"), queue="two")
     await h.run()
     assert h.max_running_jobs() == 1
 
 
-async def test_cancel_running_job_does_not_stop_queue(vs_python: Path, worker: Path, tmp_path: Path) -> None:
-    h = Harness(tmp_path, worker, Settings(on_failure=OnFailure.STOP), FAKES)
-    job_id = h.scheduler.add_job(_slow_spec(vs_python, tmp_path / "a", "a"))
+async def test_cancel_running_job_does_not_stop_queue(
+    vs_python: Path, worker: Path, paths: Paths, tmp_path: Path
+) -> None:
+    h = Harness(paths, worker, Settings(on_failure=OnFailure.STOP))
+    job_id = h.scheduler.add_job(slow_spec(vs_python, tmp_path / "a", "a"))
     second = h.scheduler.add_job(_spec(vs_python, tmp_path / "b"))
 
     runner = asyncio.create_task(h.scheduler.run(until_idle=True))
-    await wait_until(h, lambda: any(isinstance(e, TaskOutput) and isinstance(e.event, Progress) for e in h.events))
+    await h.wait_until(lambda: h.has_progress(job_id))
     await h.scheduler.cancel_job(job_id)
     await runner
 
@@ -305,16 +219,16 @@ async def test_cancel_running_job_does_not_stop_queue(vs_python: Path, worker: P
     assert h.job_states(second)[-1] == State.DONE
 
 
-async def test_pause_and_resume_job(vs_python: Path, worker: Path, tmp_path: Path) -> None:
-    h = Harness(tmp_path, worker, Settings(), FAKES)
-    job_id = h.scheduler.add_job(_slow_spec(vs_python, tmp_path / "a", "a"))
+async def test_pause_and_resume_job(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
+    h = Harness(paths, worker, Settings())
+    job_id = h.scheduler.add_job(slow_spec(vs_python, tmp_path / "a", "a"))
 
     def last_frame() -> int:
         frames = [e.event.frame for e in h.events if isinstance(e, TaskOutput) and isinstance(e.event, Progress)]
         return frames[-1] if frames else 0
 
     runner = asyncio.create_task(h.scheduler.run(until_idle=True))
-    await wait_until(h, lambda: last_frame() >= 100)
+    await h.wait_until(lambda: last_frame() >= 100)
     await h.scheduler.pause_job(job_id)
     await asyncio.sleep(0.5)  # longer than the worker's progress interval (0.25 s)
     paused_at = last_frame()
@@ -328,8 +242,8 @@ async def test_pause_and_resume_job(vs_python: Path, worker: Path, tmp_path: Pat
     assert [e for e in h.events if isinstance(e, JobPaused)] == [JobPaused(job_id, True), JobPaused(job_id, False)]
 
 
-async def test_keep_alive_holds_an_idle_scheduler(worker: Path, tmp_path: Path) -> None:
-    h = Harness(tmp_path, worker, Settings(), FAKES)
+async def test_keep_alive_holds_an_idle_scheduler(worker: Path, paths: Paths) -> None:
+    h = Harness(paths, worker, Settings())
     scheduler = Scheduler(h.store, Settings(), h.paths, worker, adapters=FAKES, poll_interval=0.01)
     checks = 0
 
@@ -346,7 +260,7 @@ async def test_keep_alive_holds_an_idle_scheduler(worker: Path, tmp_path: Path) 
 @pytest.mark.skipif(
     not all(shutil.which(tool) for tool in ("x264", "flac", "mkvmerge")), reason="needs x264, flac and mkvmerge"
 )
-async def test_real_encode_and_mux(vs_python: Path, worker: Path, tmp_path: Path) -> None:
+async def test_real_encode_and_mux(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
     out = tmp_path / "out"
     chapters = tmp_path / "chapters.txt"
     chapters.write_text("CHAPTER01=00:00:00.000\nCHAPTER01NAME=Intro\n", encoding="utf-8")
@@ -375,7 +289,7 @@ async def test_real_encode_and_mux(vs_python: Path, worker: Path, tmp_path: Path
             attachments=(tmp_path / "fonts" / "*.ttf",),
         ),
     )
-    h = Harness(tmp_path, worker, Settings(), ADAPTERS)
+    h = Harness(paths, worker, Settings(), ADAPTERS)
     job_id = h.scheduler.add_job(spec)
     await h.run()
 
@@ -401,13 +315,13 @@ async def test_real_encode_and_mux(vs_python: Path, worker: Path, tmp_path: Path
     assert info["chapters"] == [{"num_entries": 1}]
 
 
-async def test_replace_job(vs_python: Path, worker: Path, tmp_path: Path) -> None:
-    h = Harness(tmp_path, worker, Settings(), FAKES)
+async def test_replace_job(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
+    h = Harness(paths, worker, Settings())
     h.store.ensure_queue("hold", on_failure=OnFailure.STOP)
     h.store.update_queue("hold", paused=True)
     job_id = h.scheduler.add_job(_spec(vs_python, tmp_path / "a"), queue="hold")
 
-    new_spec = _slow_spec(vs_python, tmp_path / "b", "replaced")
+    new_spec = slow_spec(vs_python, tmp_path / "b", "replaced")
     h.scheduler.replace_job(job_id, new_spec, "default")
     job = h.store.get_job(job_id)
     assert job is not None
@@ -415,15 +329,15 @@ async def test_replace_job(vs_python: Path, worker: Path, tmp_path: Path) -> Non
     assert [t.kind for t in h.store.tasks(job_id)] == [TaskKind.VIDEO]
 
     runner = asyncio.create_task(h.scheduler.run(until_idle=True))
-    await wait_until(h, lambda: h.scheduler.is_active(job_id))
+    await h.wait_until(lambda: h.scheduler.is_active(job_id))
     with pytest.raises(ValueError, match="running"):
         h.scheduler.replace_job(job_id, new_spec, "default")
     await h.scheduler.cancel_job(job_id)
     await runner
 
 
-async def test_resume_after_crash_skips_done_tasks(vs_python: Path, worker: Path, tmp_path: Path) -> None:
-    h = Harness(tmp_path, worker, Settings(), FAKES)
+async def test_resume_after_crash_skips_done_tasks(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
+    h = Harness(paths, worker, Settings())
     out = tmp_path / "out"
     job_id = h.scheduler.add_job(_spec(vs_python, out))
     # What a crash during the video task leaves behind: audio done, job and video task running.
@@ -440,13 +354,13 @@ async def test_resume_after_crash_skips_done_tasks(vs_python: Path, worker: Path
 
 
 async def test_stopping_the_scheduler_records_the_interrupted_task(
-    vs_python: Path, worker: Path, tmp_path: Path
+    vs_python: Path, worker: Path, paths: Paths, tmp_path: Path
 ) -> None:
-    h = Harness(tmp_path, worker, Settings(), FAKES)
-    job_id = h.scheduler.add_job(_slow_spec(vs_python, tmp_path / "a", "a"))
+    h = Harness(paths, worker, Settings())
+    job_id = h.scheduler.add_job(slow_spec(vs_python, tmp_path / "a", "a"))
 
     runner = asyncio.create_task(h.scheduler.run())
-    await wait_until(h, lambda: any(isinstance(e, TaskOutput) and isinstance(e.event, Progress) for e in h.events))
+    await h.wait_until(lambda: h.has_progress(job_id))
     runner.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await runner
@@ -464,8 +378,10 @@ async def test_stopping_the_scheduler_records_the_interrupted_task(
     assert not queue.paused, "a cancelled job never stops its queue"
 
 
-async def test_jobs_added_by_another_process_are_picked_up(vs_python: Path, worker: Path, tmp_path: Path) -> None:
-    h = Harness(tmp_path, worker, Settings(), FAKES)
+async def test_jobs_added_by_another_process_are_picked_up(
+    vs_python: Path, worker: Path, paths: Paths, tmp_path: Path
+) -> None:
+    h = Harness(paths, worker, Settings())
     scheduler = Scheduler(h.store, Settings(), h.paths, worker, adapters=FAKES, poll_interval=0.2)
     other = Store(h.paths.database, FAKES)  # like `kaze add` in another terminal
 
@@ -489,8 +405,8 @@ async def test_jobs_added_by_another_process_are_picked_up(vs_python: Path, work
     assert job.state == State.DONE
 
 
-async def test_remove_job_deletes_its_logs(vs_python: Path, worker: Path, tmp_path: Path) -> None:
-    h = Harness(tmp_path, worker, Settings(), FAKES)
+async def test_remove_job_deletes_its_logs(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
+    h = Harness(paths, worker, Settings())
     job_id = h.scheduler.add_job(_spec(vs_python, tmp_path / "out"))
     await h.run()
     logs = h.paths.logs / f"job-{job_id}"
@@ -502,9 +418,9 @@ async def test_remove_job_deletes_its_logs(vs_python: Path, worker: Path, tmp_pa
 
 
 async def test_output_folder_error_fails_the_task_with_a_clear_reason(
-    vs_python: Path, worker: Path, tmp_path: Path
+    vs_python: Path, worker: Path, paths: Paths, tmp_path: Path
 ) -> None:
-    h = Harness(tmp_path, worker, Settings(), FAKES)
+    h = Harness(paths, worker, Settings())
     blocker = tmp_path / "blocker"
     blocker.write_text("a file, not a folder")
     job_id = h.scheduler.add_job(_spec(vs_python, blocker / "out"))
@@ -518,7 +434,7 @@ async def test_output_folder_error_fails_the_task_with_a_clear_reason(
     assert [task.state for task in h.store.tasks(job_id)] == [State.FAILED, State.PENDING]
 
 
-class BrokenVideo(_Fake):
+class BrokenVideo(FakeAdapter):
     name = "broken-video"
 
     @override
@@ -534,8 +450,10 @@ class BrokenVideo(_Fake):
         raise RuntimeError("bug in an adapter")
 
 
-async def test_unexpected_error_does_not_leave_the_task_running(vs_python: Path, worker: Path, tmp_path: Path) -> None:
-    h = Harness(tmp_path, worker, Settings(), {**FAKES, "broken-video": BrokenVideo()})
+async def test_unexpected_error_does_not_leave_the_task_running(
+    vs_python: Path, worker: Path, paths: Paths, tmp_path: Path
+) -> None:
+    h = Harness(paths, worker, Settings(), {**FAKES, "broken-video": BrokenVideo()})
     spec = JobSpec(
         name="broken",
         script=PATTERNS,
