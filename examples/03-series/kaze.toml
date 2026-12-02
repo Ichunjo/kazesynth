@@ -1,0 +1,39 @@
+# The project file of the show.
+# Kazé uses it for the job files and commands in this folder and in its subfolders.
+
+# Project presets. They win over global presets with the same name.
+# Kazé never writes to this file: edit it to change a preset.
+[presets.x265-show]
+tool = "x265"
+options = { preset = "slower", crf = 15, aq-mode = 3, deblock = "-1:-1", sao = false }
+
+[presets.flac-show]
+tool = "flac"
+options = { compression-level = 8 }
+
+# A job template: a job file with {placeholders}.
+# kaze add show ep=01..03 makes three jobs: ep=01, ep=02 and ep=03.
+[jobs.show]
+name = "Show - {ep}"
+script = "ep{ep}.py" # Matches ep01.py, ep02.py and ep03.py, but not common.py.
+queue = "show"       # Optional. Default: the default queue.
+
+[[jobs.show.track]]
+node = 0
+preset = "x265-show"
+language = "jpn"
+
+[[jobs.show.track]]
+node = 1
+preset = "flac-show"
+language = "jpn"
+
+[jobs.show.mux]
+output = "out/Show - {ep}.mkv" # Kazé makes the out folder.
+title = "Show - Episode {ep}"
+keep_intermediates = false
+
+[[jobs.show.mux.input]]
+path = "subs/ep{ep}.ass"
+language = "eng"
+default = true

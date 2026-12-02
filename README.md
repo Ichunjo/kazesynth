@@ -18,6 +18,11 @@ uv tool install --python 3.15 kazesynth
 kaze
 ```
 
+## Examples
+
+The [examples](https://github.com/Ichunjo/kazesynth/tree/master/examples) folder has small projects, from one job file to a whole season with a job template.
+Each one has a README that explains its files.
+
 ## Job files and CLI
 
 `kaze template ep01.toml` writes a job file with comments that list every field.

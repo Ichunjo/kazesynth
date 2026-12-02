@@ -1,0 +1,42 @@
+[project]
+name = "show-encode"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["vapoursynth>=82", "vapoursynth-bestsource"]
+
+# Kazé reads [tool.kaze] like a kaze.toml file.
+# If the same folder also has a kaze.toml, Kazé uses kaze.toml.
+
+# A preset with its own encoder build.
+# A relative binary starts at the folder of this file. On Linux and macOS, drop ".exe".
+[tool.kaze.presets.x265-mod]
+tool = "x265"
+binary = "tools/x265-mod.exe"
+options = { preset = "slower", crf = 14, aq-mode = 3, sao = false }
+
+# A preset that builds on the global preset "opus" (<config>/presets/opus.toml).
+# It keeps the global options and replaces only bitrate.
+[tool.kaze.presets.opus-show]
+preset = "opus"
+options = { bitrate = 160 }
+
+# One script for every episode: the episode comes in through args, not through the file name.
+# So Kazé cannot find the values from files. Give them: kaze add show ep=01..12
+[tool.kaze.jobs.show]
+name = "Show S2 - {ep}"
+script = "main.py"
+args = { episode = "{ep}" } # The script reads the variable `episode`.
+
+[[tool.kaze.jobs.show.track]]
+node = 0
+preset = "x265-mod"
+language = "jpn"
+
+[[tool.kaze.jobs.show.track]]
+node = 1
+preset = "opus-show"
+language = "jpn"
+
+[tool.kaze.jobs.show.mux]
+output = "out/Show S2 - {ep}.mkv"
+keep_intermediates = false

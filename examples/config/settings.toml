@@ -1,0 +1,14 @@
+# Kazé settings. Copy this file to <config>/settings.toml.
+# The main README says where <config> is on your system.
+# Every key is optional. When you save settings in the TUI, Kazé rewrites this file without the comments.
+
+theme = "catppuccin-frappe"                  # A Textual theme for the TUI.
+default_python = "C:/Python/Python313/python.exe" # Used when Kazé finds no venv for a script.
+on_failure = "stop"                          # For new queues: "stop" or "continue" after a failed job.
+max_parallel_jobs = 1                        # Jobs that run at the same time over all queues. 0 = no limit.
+
+# Tools that are not in PATH. Without an entry, Kazé looks in PATH.
+# The keys are x264, x265, flac, opusenc, qaac and mkvmerge.
+[tools]
+mkvmerge = "C:/Program Files/MKVToolNix/mkvmerge.exe"
+qaac = "D:/tools/qaac64.exe"

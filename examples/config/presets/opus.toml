@@ -1,0 +1,5 @@
+# A global preset for lossy audio: preset = "opus"
+# A track can change the bitrate with: options = { bitrate = 96 }
+
+tool = "opusenc"
+options = { bitrate = 192, bitrate-mode = "vbr" }

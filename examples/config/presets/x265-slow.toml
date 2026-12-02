@@ -1,0 +1,6 @@
+# A global preset. The file name is the preset name: "x265-slow".
+# A job track uses it with: preset = "x265-slow"
+# Each option becomes a flag: crf = 16 gives --crf 16, and sao = false gives --no-sao.
+
+tool = "x265"
+options = { preset = "slow", crf = 16, aq-mode = 3, psy-rd = 2.0, deblock = "-1:-1", sao = false }

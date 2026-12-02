@@ -1,0 +1,4 @@
+# A global preset for lossless audio: preset = "flac"
+
+tool = "flac"
+options = { compression-level = 8 }

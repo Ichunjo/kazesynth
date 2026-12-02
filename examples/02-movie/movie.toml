@@ -1,0 +1,52 @@
+# A movie: presets, three tracks, subtitles and chapters.
+# Run it with: kaze run movie.toml
+# The presets come from <config>/presets. Copy them from examples/config/presets first.
+
+name = "Movie (2024)"  # The name in the job list. Default: the file name, "movie".
+script = "movie.vpy"
+
+[[track]]
+node = 0
+preset = "x265-slow"   # <config>/presets/x265-slow.toml
+options = { crf = 15 } # Replaces only crf. The other preset options stay.
+language = "jpn"
+
+[[track]]
+node = 1
+preset = "flac"
+language = "jpn"
+name = "Japanese"
+default = true
+
+[[track]]
+node = 2
+preset = "opus"
+options = { bitrate = 96 } # Speech needs less than the preset's 192.
+language = "jpn"
+name = "Commentary"
+default = false
+
+[mux]
+output = "Movie (2024).mkv"
+title = "Movie"
+keep_intermediates = false # Delete the track files after the mux.
+
+# Files that mkvmerge adds as they are.
+# Relative paths start at the folder of this file.
+[[mux.input]]
+path = "subs/movie.eng.ass"
+language = "eng"
+name = "Full subtitles"
+default = true
+args = ["--sub-charset", "0:UTF-8"] # mkvmerge options for this file.
+
+[[mux.input]]
+path = "subs/signs.eng.ass"
+language = "eng"
+name = "Signs"
+forced = true
+
+# Take only the chapters from the source: no video, audio or subtitle tracks.
+[[mux.input]]
+path = "movie.mkv"
+args = ["--no-video", "--no-audio", "--no-subtitles", "--no-attachments"]

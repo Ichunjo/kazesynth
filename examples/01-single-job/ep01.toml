@@ -1,0 +1,18 @@
+# The smallest job: one script, two tracks, one MKV.
+# Run it with: kaze run ep01.toml
+
+script = "ep01.vpy"
+
+[[track]]
+node = 0                                # clip.set_output(0) in the script
+tool = "x265"
+options = { preset = "slow", crf = 16 } # Gives --preset slow --crf 16.
+language = "jpn"
+
+[[track]]
+node = 1                                # audio.set_output(1) in the script
+tool = "flac"
+language = "jpn"
+
+[mux]
+output = "Show - 01.mkv"
