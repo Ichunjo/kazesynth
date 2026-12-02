@@ -12,20 +12,23 @@ A lightweight terminal UI for queuing and managing VapourSynth encode jobs.
 uv tool install --python 3.15 kazesynth
 ```
 
+## Examples
+
+The [examples](https://github.com/Ichunjo/kazesynth/tree/master/examples) folder has small projects, from one job file to a whole season with a job template.
+Each one has a README that explains its files.
+
 ## TUI
 
 ```bash
 kaze
 ```
 
-## Examples
-
-The [examples](https://github.com/Ichunjo/kazesynth/tree/master/examples) folder has small projects, from one job file to a whole season with a job template.
-Each one has a README that explains its files.
-
 ## Job files and CLI
 
 `kaze template ep01.toml` writes a job file with comments that list every field.
+See [01-single-job](https://github.com/Ichunjo/kazesynth/tree/master/examples/01-single-job) and [02-movie](https://github.com/Ichunjo/kazesynth/tree/master/examples/02-movie) for full projects.
+
+### Example
 
 ```toml
 script = "ep01.vpy"
@@ -43,6 +46,8 @@ tool = "flac"
 output = "Episode 01.mkv"
 ```
 
+### CLI
+
 ```bash
 kaze run ep01.toml          # add the job and run the queue until it is idle
 kaze run --background       # the same, in a background process
@@ -57,18 +62,6 @@ kaze stop                   # stop the process that runs jobs
 
 In the TUI, `/import` adds a job file. It asks for the file, then for the queue, like `kaze add FILE --queue NAME`.
 
-Without `python` in the job, Kazé uses a `.venv` or `venv` folder next to the script or in a parent folder.
-If it finds none, it tries the last interpreter used for that folder.
-After that, it uses `default_python` from the settings.
-
-Without `binary` in a track or preset, Kazé uses `[tools]` from the settings, and then PATH.
-
-- A `binary` with a folder part, like `tools/x265.exe`, is a path.
-- A relative path starts at the folder of the file that sets it: the job file, the preset file or the project file.
-- A name without a folder, like `x265-mod`, is found in PATH.
-
-In the TUI, Settings lists each tool and shows whether Kazé can find it.
-
 The settings live in `<config>/settings.toml`.
 `<config>` is the user config folder that [platformdirs](https://platformdirs.readthedocs.io) gives for `kazesynth`:
 
@@ -79,43 +72,6 @@ The settings live in `<config>/settings.toml`.
 | Linux   | `$XDG_CONFIG_HOME/kazesynth`, or `~/.config/kazesynth` |
 
 To keep all Kazé files in one folder, set `KAZE_HOME`. Then `<config>` is `$KAZE_HOME/config`.
-
-## Project presets
-
-A project can have its own presets.
-You write them in a `kaze.toml` file, or in the `[tool.kaze]` table of `pyproject.toml`:
-
-```toml
-# kaze.toml
-[presets.x265-show]
-tool = "x265"
-options = { crf = 15, preset = "slower" }
-
-# the same preset in pyproject.toml
-[tool.kaze.presets.x265-show]
-tool = "x265"
-options = { crf = 15, preset = "slower" }
-```
-
-A project preset can build on a global preset, like a job track can:
-
-```toml
-[presets.x265-slow]
-preset = "x265-slow" # the global preset with the same name, or any other global preset
-options = { crf = 20 } # replaces only crf
-```
-
-`options` replace the options with the same name and `extra_args` come after the arguments of the global preset.
-The base must be a global preset, not another project preset.
-A change to the global preset also changes the project presets built on it.
-
-- A job file uses the project of its own folder, or of the closest parent folder that has one. In one folder, `kaze.toml` wins over `pyproject.toml`.
-- A project preset wins over a global preset with the same name.
-- Project presets are copied into the job when you add it, like global presets. Editing the file later does not change queued jobs.
-- The TUI uses the project of the folder you open it in, for `/presets` and `/new`.
-  `/presets` shows where each preset comes from, and you can copy a project preset to a global preset there.
-
-  To change or delete a project preset, you must edit the file. Kazé never writes to it.
 
 ## Job templates
 
@@ -151,13 +107,59 @@ kaze run show ep=05            # kaze run accepts the same items
 - Without values, Kazé finds them from the files that match `script`, in natural order (`2` before `10`).
   A placeholder matches any text, so use a pattern that only matches episode scripts: `ep{ep}.py` or `{ep}/main.py`, not `{ep}.py` next to `common.py`.
 - Every placeholder needs values, and every key must be a placeholder of the template. A typo is an error.
-- Relative paths start at the folder of the project file.
 - Without `name`, a job is named after the template and its values, like `show_01`.
 - The queue is `--queue`, then the `queue` of the template, then the default queue.
 - `{{` and `}}` give literal braces.
 - The values are copied into each job when you add it, like presets.
 
 In the TUI, `/batch` shows the jobs of a template before it adds them, and you can skip the ones you do not want.
+
+## Project presets
+
+A project can have its own presets.
+You write them in a `kaze.toml` file, or in the `[tool.kaze.presets.<name>]` tables of `pyproject.toml`:
+
+```toml
+# kaze.toml
+[presets.x265-show]
+tool = "x265"
+options = { crf = 15, preset = "slower" }
+```
+
+A project preset can build on a global preset, like a job track can:
+
+```toml
+[presets.x265-slow]
+preset = "x265-slow" # the global preset with the same name, or any other global preset
+options = { crf = 20 } # replaces only crf
+```
+
+`options` replace the options with the same name and `extra_args` come after the arguments of the global preset.
+The base must be a global preset, not another project preset.
+A change to the global preset also changes the project presets built on it.
+
+- Project presets are copied into the job when you add it, like global presets. Editing the file later does not change queued jobs.
+- The TUI uses the project of the folder you open it in, for `/presets` and `/new`.
+  `/presets` shows where each preset comes from, and you can copy a project preset to a global preset there.
+
+  To change or delete a project preset, you must edit the file. Kazé never writes to it.
+
+See [03-series](https://github.com/Ichunjo/kazesynth/tree/master/examples/03-series) for a `kaze.toml` project and [04-pyproject](https://github.com/Ichunjo/kazesynth/tree/master/examples/04-pyproject) for a `pyproject.toml` project.
+
+## Where Kazé looks
+
+| What           | Where                                                                                                                        |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Python         | `python` in the job, a `.venv` or `venv` next to the script or in a parent, the last one used there, then `default_python`   |
+| Encoder binary | `binary` in the track or preset, then `[tools]` in the settings, then PATH                                                   |
+| Presets        | the project file, then `<config>/presets`                                                                                    |
+| Project file   | the folder of the job file (the current folder for templates and the TUI), then parents; `kaze.toml` before `pyproject.toml` |
+| Relative paths | the folder of the file that has them: the job file, the preset or the project file                                           |
+| Script paths   | the folder of the script, because Kazé runs the script there                                                                 |
+
+A `binary` with a folder part, like `tools/x265.exe`, is a path.
+A name without a folder, like `x265-mod`, is found in PATH.
+In the TUI, Settings lists each tool and shows whether Kazé can find it.
 
 ## Flags added for x264 and x265
 

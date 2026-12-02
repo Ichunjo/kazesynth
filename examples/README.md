@@ -32,11 +32,4 @@ The file name of a preset is its name: `presets/x265-slow.toml` is the preset `x
 
 ## Where Kazé looks
 
-| What           | Where                                                                                    |
-| -------------- | ---------------------------------------------------------------------------------------- |
-| Python         | `python` in the job, a `.venv` near the script, the last one used, then `default_python` |
-| Encoder binary | `binary` in the track or preset, then `[tools]` in the settings, then PATH               |
-| Presets        | the project file (`kaze.toml` or `pyproject.toml`), then `<config>/presets`              |
-| Project file   | the folder of the job file (the current folder for templates and the TUI), then parents  |
-| Relative paths | the folder of the file that has them: the job file, the preset or the project file       |
-| Script paths   | the folder of the script, because Kazé runs the script there                             |
+The main README has a table of where Kazé looks for Python, encoders, presets and project files, and where relative paths start: [Where Kazé looks](../README.md#where-kazé-looks).
