@@ -19,12 +19,12 @@ script = "ep{ep}.py" # Matches ep01.py, ep02.py and ep03.py, but not common.py.
 queue = "show"       # Optional. Default: the default queue.
 
 [[jobs.show.track]]
-node = 0
+node = "last" # The last video output: 0 in ep01.py, 1 in ep03.py.
 preset = "x265-show"
 language = "jpn"
 
 [[jobs.show.track]]
-node = 1
+node = "last" # The last audio output.
 preset = "flac-show"
 language = "jpn"
 

@@ -12,7 +12,7 @@ import tomlkit
 
 from .adapters import Adapter
 from .config import ENCODER_KEYS, ConfigError, ProjectConfig, Table, check_writable, resolve_encoder
-from .model import EncoderSettings, ExtraInput, JobSpec, MuxSpec, TrackSpec
+from .model import EncoderSettings, ExtraInput, JobSpec, MuxSpec, NodeRef, TrackSpec
 
 _META_KEYS = {"language", "name", "default", "forced"}
 TEMPLATE = """\
@@ -29,13 +29,14 @@ script = "script.vpy"                  # The VapourSynth script.
 
 # One [[track]] for each script output to encode.
 [[track]]
-node = 0                               # The output index, as in set_output().
+node = 0                               # The output index, as in set_output(), or "first" or "last".
 tool = "x265"                          # x264, x265, flac, opusenc or qaac.
 # binary = "tools/x265.exe"            # Default: [tools] in the settings, then PATH.
 # options = { crf = 16 }               # Encoder options.
 # extra_args = []                      # Encoder arguments, passed unchanged.
 # output = "episode.hevc"              # Default: <job file name>_<node>.<ext>.
 # language = "jpn"                     # Mux properties: language, name, default, forced.
+# "first" and "last" are the lowest and highest output of the kind the tool needs (video or audio).
 # A binary without a folder, like "x265-mod", is found in PATH.
 # A track can use a saved preset instead of tool: write preset = "<name>".
 # options then replace the same preset options, and extra_args come after the preset arguments.
@@ -63,11 +64,6 @@ tool = "x265"                          # x264, x265, flac, opusenc or qaac.
 """
 
 
-def _path(base: Path, value: str) -> Path:
-    path = Path(value)
-    return path if path.is_absolute() else (base / path).resolve()
-
-
 def parse_job(
     table: Table,
     *,
@@ -83,15 +79,15 @@ def parse_job(
     tracks: list[TrackSpec] = []
     for track in table.tables("track"):
         track.check_keys({"node", "preset", "output", *ENCODER_KEYS, *_META_KEYS})
-        node = track.integer("node", -1)
-        if node < 0:
-            raise ConfigError(f"{track.where}: `node` is required and must be 0 or more")
+        node = _node(track)
         encoder = resolve_encoder(track, presets, base_dir)
         adapter = adapters.get(encoder.tool)
         if adapter is None:
             raise ConfigError(f"{track.where}: unknown tool {encoder.tool!r} (known: {', '.join(sorted(adapters))})")
+
         output = track.string_or_none("output") or f"{default_name}_{node}{adapter.extension}"
         tracks.append(TrackSpec(node=node, encoder=encoder, output=_path(base_dir, output), meta=track.to_track_meta()))
+
     if not tracks:
         raise ConfigError(f"{table.where}: a job needs at least one [[track]]")
 
@@ -101,6 +97,7 @@ def parse_job(
         mux_table.check_keys(
             {"output", "title", "keep_intermediates", "chapters", "attachments", "extra_args", "input"}
         )
+
         inputs: list[ExtraInput] = []
         for item in mux_table.tables("input"):
             item.check_keys({"path", "track", "args", *_META_KEYS})
@@ -132,6 +129,22 @@ def parse_job(
         script_args=table.str_dict("args"),
         mux=mux,
     )
+
+
+def _path(base: Path, value: str) -> Path:
+    return path if (path := Path(value)).is_absolute() else (base / path).resolve()
+
+
+def _node(track: Table) -> NodeRef:
+    match track.raw("node"):
+        case "first":
+            return "first"
+        case "last":
+            return "last"
+        case int(index) if index >= 0 and not isinstance(index, bool):
+            return index
+        case _:
+            raise ConfigError(f'{track.where}: `node` is required and must be 0 or more, "first" or "last"')
 
 
 def load_job_file(path: Path, presets: Mapping[str, EncoderSettings], adapters: Mapping[str, Adapter]) -> JobSpec:

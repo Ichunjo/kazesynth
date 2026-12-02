@@ -35,6 +35,7 @@ from kazesynth.jobfile import load_job_file
 from kazesynth.model import (
     EncoderSettings,
     ExtraInput,
+    JobRecord,
     JobSpec,
     MuxSpec,
     OnFailure,
@@ -993,6 +994,53 @@ async def test_new_job_nodes_show_problems_outside_the_table(tmp_path: Path, wor
         await pilot.press("space")
         await pilot.pause()
         assert not screen._choices[1].use
+
+
+async def test_edit_job_keeps_first_and_last_nodes(tmp_path: Path, worker: Path) -> None:
+    app = make_app(tmp_path, worker)
+    out = tmp_path / "out"
+    spec = JobSpec(
+        name="ep01",
+        script=tmp_path / "clip.vpy",
+        tracks=(
+            TrackSpec(node="last", encoder=EncoderSettings("fake-video"), output=out / "custom video.bin"),
+            TrackSpec(node="first", encoder=EncoderSettings("fake-audio"), output=out / "custom audio.bin"),
+        ),
+    )
+    outputs: dict[int, NodeInfo] = {
+        0: _video_node(0, "YUV420P10", None),
+        1: AudioNodeInfo(
+            index=1,
+            kind="audio",
+            sample_rate=48000,
+            channels=2,
+            channel_layout=3,
+            bits=24,
+            sample_type="integer",
+            num_samples=4800,
+            num_frames=2,
+        ),
+        2: _video_node(2, "YUV420P10", None),
+    }
+
+    async with app.run_test(size=SIZE) as pilot:
+        screen = NewJobScreen(edit=JobRecord(1, "default", spec, State.PENDING))
+        app.push_screen(screen)
+        await wait_for(pilot, lambda: bool(screen.query("#nodes")))
+        screen._script = spec.script
+        screen._python = Path(sys.executable)
+        screen._show_outputs(outputs)
+
+        # "last" is the last video output, "first" the first audio output.
+        assert [index for index, choice in sorted(screen._choices.items()) if choice.use] == [1, 2]
+        screen._submit_nodes()
+        await wait_for(pilot, lambda: screen._step == "step-output")
+
+        # Saving keeps the words and the job's own output paths.
+        assert [(track.node, track.output) for track in screen.build_spec().tracks] == [
+            ("first", out / "custom audio.bin"),
+            ("last", out / "custom video.bin"),
+        ]
 
 
 async def test_new_job_adds_changes_and_removes_extra_mux_files(tmp_path: Path, worker: Path) -> None:

@@ -36,6 +36,7 @@ from kazesynth_worker.protocol import NodeInfo, OutputFormat
 TESTS_DIR = Path(__file__).parent
 PATTERNS = TESTS_DIR / "scripts" / "patterns.vpy"
 LONG = TESTS_DIR / "scripts" / "long.vpy"
+ZONES = TESTS_DIR / "scripts" / "zones.vpy"
 
 
 class _Fake(Adapter):
@@ -228,6 +229,28 @@ async def test_unknown_node_fails_with_a_clear_reason(vs_python: Path, worker: P
     assert job.state == State.FAILED
     assert job.reason is not None
     assert "Output 7 does not exist" in job.reason
+
+
+async def test_last_node_is_the_last_output_of_the_tool_kind(vs_python: Path, worker: Path, tmp_path: Path) -> None:
+    # zones.vpy: 0 = video (100 frames), 1 = audio, 2 = video (10 frames).
+    h = Harness(tmp_path, worker, Settings(), FAKES)
+    out = tmp_path / "out"
+    spec = JobSpec(
+        name="job",
+        script=ZONES,
+        python=vs_python,
+        tracks=(
+            TrackSpec(node="last", encoder=EncoderSettings("fake-video"), output=out / "v.bin"),
+            TrackSpec(node="last", encoder=EncoderSettings("fake-audio"), output=out / "a.bin"),
+        ),
+    )
+    job_id = h.scheduler.add_job(spec)
+    await h.run()
+
+    assert h.job_states(job_id)[-1] == State.DONE
+    frame = 64 * 48 * 3 // 2
+    assert 10 * frame < int((out / "v.bin").read_text(encoding="utf-8")) < 11 * frame, "output 2, not output 0"
+    assert (out / "a.bin").exists()
 
 
 async def test_attachment_pattern_without_files_fails_the_mux(vs_python: Path, worker: Path, tmp_path: Path) -> None:

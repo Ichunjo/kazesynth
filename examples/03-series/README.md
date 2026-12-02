@@ -9,7 +9,7 @@ One job template in `kaze.toml` makes the job of every episode, so you write no 
 ├── common.py        code that every episode uses
 ├── ep01.py
 ├── ep02.py
-├── ep03.py          has one more filter for broken frames
+├── ep03.py          has one more filter, and the source as output 0
 ├── src/             your sources: ep01.mkv, ep02.mkv, ... (not included)
 └── subs/            your subtitles: ep01.ass, ep02.ass, ... (not included)
 ```

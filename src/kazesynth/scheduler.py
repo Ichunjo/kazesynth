@@ -34,7 +34,7 @@ from .model import JobRecord, JobSpec, OnFailure, QueueRecord, State, TaskKind, 
 from .paths import Paths
 from .runner import EncodeRun, EncodeSpec, LogLine, MuxRun, RunEvent
 from .store import Store
-from .workerio import WorkerError, format_command, probe
+from .workerio import WorkerError, find_output, format_command, probe
 
 CLOSED_REASON = "Stopped because Kazé was closed"
 """The reason saved for a job and its task when the scheduler is stopped."""
@@ -420,13 +420,16 @@ class Scheduler:
     ) -> tuple[State, str | None]:
         track: TrackSpec = spec.tracks[track_index]
         adapter = self._adapters[track.encoder.tool]
-        node = outputs.get(track.node)
-        if node is None:
-            raise TaskFailedError(f"Output {track.node} does not exist. Outputs: {sorted(outputs)}")
+
+        try:
+            node = find_output(outputs, track.node, video=adapter.is_video)
+        except ValueError as error:
+            raise TaskFailedError(str(error)) from error
+
         if (node["kind"] == "video") != adapter.is_video:
             raise TaskFailedError(f"{adapter.name} needs a {'video' if adapter.is_video else 'audio'} node")
         if node["kind"] == "video" and node["y4m_problem"]:
-            raise TaskFailedError(f"Output {track.node} cannot be encoded: {node['y4m_problem']}")
+            raise TaskFailedError(f"Output {node['index']} cannot be encoded: {node['y4m_problem']}")
 
         frames = node["num_frames"]
         binary = self._binary(track.encoder.binary, adapter.name, adapter.default_binary)
@@ -444,7 +447,7 @@ class Scheduler:
                 python=python,
                 worker=self._worker,
                 script=spec.script,
-                node=track.node,
+                node=node["index"],
                 adapter=adapter,
                 encoder_command=command,
                 expected_frames=frames,
@@ -475,7 +478,10 @@ class Scheduler:
 
         tracks: list[mkvmerge.MuxTrack] = []
         for track in spec.tracks:
-            node = outputs.get(track.node)
+            try:
+                node = find_output(outputs, track.node, video=self._adapters[track.encoder.tool].is_video)
+            except ValueError:
+                node = None  # A track encoded by an earlier run, before the script changed.
             fps = Fraction(node["fps_num"], node["fps_den"]) if node is not None and node["kind"] == "video" else None
             tracks.append(mkvmerge.MuxTrack(path=track.output, meta=track.meta, fps=fps))
         binary = self._binary(None, "mkvmerge", mkvmerge.DEFAULT_BINARY)

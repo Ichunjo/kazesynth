@@ -7,8 +7,9 @@ from cyclopts import Parameter
 
 from ...adapters import ADAPTERS, OptionValue
 from ...config import parse_option_value
+from ...model import NodeRef
 from ...runner import EncodeRun, EncodeSpec, Status
-from ...workerio import WorkerError, format_command, probe
+from ...workerio import WorkerError, find_output, format_command, probe
 from ..helpers import Context, Printer, resolve_python, script_args
 
 
@@ -27,7 +28,7 @@ def encode(
     script: Path,
     /,
     *encoder_args: str,
-    node: int,
+    node: NodeRef,
     encoder: str,
     output: Annotated[Path, Parameter(name=["--output", "-o"])],
     binary: str | None = None,
@@ -46,7 +47,7 @@ def encode(
     Args:
         script: VapourSynth script.
         encoder_args: Arguments passed to the encoder unchanged. Put them after "--".
-        node: Output node index.
+        node: Output node index. "first" and "last" pick among the outputs of the kind the encoder needs.
         encoder: Encoder name, for example x265.
         output: Encoded file.
         binary: Encoder executable. By default, found in PATH.
@@ -67,9 +68,7 @@ def encode(
 
     script_python = resolve_python(script, python)
     outputs, _logs = asyncio.run(probe(script_python, ctx.worker, script, args))
-    output_node = outputs.get(node)
-    if output_node is None:
-        raise WorkerError(f"Output {node} does not exist. Outputs: {sorted(outputs)}")
+    output_node = find_output(outputs, node, video=adapter.is_video)
 
     frames = output_node["num_frames"]
     command = adapter.build_args(found, output, output_node, options=options, extra_args=list(encoder_args))
@@ -78,7 +77,7 @@ def encode(
         python=script_python,
         worker=ctx.worker,
         script=script,
-        node=node,
+        node=output_node["index"],
         adapter=adapter,
         encoder_command=command,
         expected_frames=frames,

@@ -13,6 +13,7 @@ from typing import Any
 from kazesynth_worker.protocol import PROTOCOL_VERSION, Event, EventType, NodeInfo, decode_line
 
 from .exception import WorkerError
+from .model import NodeRef
 
 
 @dataclass(slots=True)
@@ -107,6 +108,24 @@ async def probe(
             return {node["index"]: node for node in event["outputs"]}, output.logs
 
     raise WorkerError("The worker did not report any outputs")
+
+
+def find_output(outputs: Mapping[int, NodeInfo], node: NodeRef, *, video: bool) -> NodeInfo:
+    """
+    Return the output that ``node`` names.
+    "first" and "last" look only at the video outputs, or only at the audio outputs.
+    Raises ValueError with a message for the user when there is no such output.
+    """
+    if isinstance(node, int):
+        if (found := outputs.get(node)) is None:
+            raise ValueError(f"Output {node} does not exist. Outputs: {sorted(outputs)}")
+        return found
+
+    kind = "video" if video else "audio"
+    if not (indexes := [index for index, info in outputs.items() if info["kind"] == kind]):
+        raise ValueError(f'There is no {kind} output for node "{node}". Outputs: {sorted(outputs)}')
+
+    return outputs[min(indexes) if node == "first" else max(indexes)]
 
 
 def format_command(command: Sequence[str]) -> str:

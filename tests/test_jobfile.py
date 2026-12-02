@@ -186,12 +186,27 @@ def test_default_name_is_file_name(tmp_path: Path) -> None:
     assert spec.mux is None
 
 
+def test_node_can_be_first_or_last(tmp_path: Path) -> None:
+    text = 'script = "a.vpy"\n[[track]]\nnode = "last"\ntool = "x265"\n[[track]]\nnode = "first"\ntool = "flac"\n'
+    spec = load_job_file(_write(tmp_path, text), {}, ADAPTERS)
+
+    assert [track.node for track in spec.tracks] == ["last", "first"]
+    assert [track.output.name for track in spec.tracks] == ["ep01_last.hevc", "ep01_first.flac"]
+    assert spec_from_json(spec_to_json(spec), ADAPTERS) == spec
+    copy = tmp_path / "copy.toml"
+    write_job_file(spec, copy)
+    assert load_job_file(copy, {}, ADAPTERS) == spec
+
+
 @pytest.mark.parametrize(
     ("text", "message"),
     [
         ('script = "a.vpy"\n', "at least one"),
         ('[[track]]\nnode = 0\ntool = "x265"\n', "`script` is required"),
         ('script = "a.vpy"\n[[track]]\ntool = "x265"\n', "`node` is required"),
+        ('script = "a.vpy"\n[[track]]\nnode = -1\ntool = "x265"\n', "`node` is required"),
+        ('script = "a.vpy"\n[[track]]\nnode = "middle"\ntool = "x265"\n', "`node` is required"),
+        ('script = "a.vpy"\n[[track]]\nnode = true\ntool = "x265"\n', "`node` is required"),
         ('script = "a.vpy"\n[[track]]\nnode = 0\npreset = "nope"\n', "unknown preset 'nope'"),
         ('script = "a.vpy"\n[[track]]\nnode = 0\ntool = "ffmpeg"\n', "unknown tool 'ffmpeg'"),
         ('script = "a.vpy"\n[[track]]\nnode = 0\npreset = "x265-slow"\ntool = "x265"\n', "either `preset`"),

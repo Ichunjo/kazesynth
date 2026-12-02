@@ -3,9 +3,12 @@
 from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from .adapters import OptionValue
+
+type NodeRef = int | Literal["first", "last"]
+"""An output index, or the first or last output of the kind the encoder needs (video or audio)."""
 
 
 class State(StrEnum):
@@ -65,7 +68,7 @@ class TrackMeta(NamedTuple):
 class TrackSpec(NamedTuple):
     """One output node of the script, encoded to one file."""
 
-    node: int
+    node: NodeRef
     encoder: EncoderSettings
     output: Path
     meta: TrackMeta = TrackMeta()

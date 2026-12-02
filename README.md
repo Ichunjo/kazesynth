@@ -34,12 +34,12 @@ See [01-single-job](https://github.com/Ichunjo/kazesynth/tree/master/examples/01
 script = "ep01.vpy"
 
 [[track]]
-node = 0
+node = "last" # the last video output; or an index, as in set_output()
 preset = "x265-slow" # from <config>/presets/x265-slow.toml
 options = { crf = 16 } # optional: replaces crf from the preset
 
 [[track]]
-node = 1
+node = "first" # the first audio output
 tool = "flac"
 
 [mux]

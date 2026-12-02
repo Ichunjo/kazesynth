@@ -56,6 +56,7 @@ def test_series_finds_the_episodes_from_the_scripts() -> None:
 
     assert _names(specs) == ["Show - 01", "Show - 02", "Show - 03"]
     assert all(spec.script.is_file() for spec in specs)
+    assert all([track.node for track in spec.tracks] == ["last", "last"] for spec in specs)
 
 
 def test_pyproject_builds_on_a_global_preset() -> None:

@@ -33,7 +33,7 @@ from ...envs import EnvironmentInfo
 from ...exception import DaemonError
 from ...model import EncoderSettings, ExtraInput, JobRecord, JobSpec, MuxSpec, TrackMeta, TrackSpec
 from ...tools import missing_tools
-from ...workerio import WorkerError, probe
+from ...workerio import WorkerError, find_output, probe
 from ..base import (
     KazeScreen,
     PathSuggester,
@@ -78,6 +78,8 @@ class _NodeChoice:
     encoder_label: str
     meta: TrackMeta = field(default_factory=TrackMeta)
     """Only the language is editable here. Name, default and forced are kept as they are."""
+    track: TrackSpec | None = None
+    """The edited job's track for this output. Its node ("last", for example) and output path are kept."""
 
 
 def describe_node(node: NodeInfo) -> str:
@@ -332,15 +334,15 @@ class NewJobScreen(KazeScreen):
         # When editing, unchanged name, folder and MKV name keep the job's own paths,
         # which may come from a job file with custom names.
         keep_paths = original is not None and raw == self._output_defaults
-        original_outputs = {track.node: track.output for track in original.tracks} if original else {}
 
         tracks: list[TrackSpec] = []
         for index, choice in sorted(self._choices.items()):
             if not choice.use:
                 continue
             default = folder / f"{name}_{index}{self.kaze.adapters[choice.encoder.tool].extension}"
-            output = original_outputs[index] if keep_paths and index in original_outputs else default
-            tracks.append(TrackSpec(node=index, encoder=choice.encoder, output=output, meta=choice.meta))
+            output = choice.track.output if keep_paths and choice.track else default
+            node = choice.track.node if choice.track else index
+            tracks.append(TrackSpec(node=node, encoder=choice.encoder, output=output, meta=choice.meta))
 
         mux = None
         if self.query_one("#mux", Checkbox).value:
@@ -556,11 +558,18 @@ class NewJobScreen(KazeScreen):
             return
         # Editing: start from the job's own tracks.
         for track in self._edit.spec.tracks:
-            if track.node not in self._choices:
-                self.notify(f"Output {track.node} of this job no longer exists in the script.", severity="warning")
+            try:
+                found = find_output(self._outputs, track.node, video=self.kaze.adapters[track.encoder.tool].is_video)
+            except ValueError as error:
+                self.notify(f"{error}. This track of the job is dropped.", severity="warning")
                 continue
-            self._choices[track.node] = _NodeChoice(
-                use=True, encoder=track.encoder, encoder_label=self._encoder_label(track.encoder), meta=track.meta
+
+            self._choices[found["index"]] = _NodeChoice(
+                use=True,
+                encoder=track.encoder,
+                encoder_label=self._encoder_label(track.encoder),
+                meta=track.meta,
+                track=track,
             )
 
     def _node_cells(self, index: int) -> tuple[str | Text, ...]:
