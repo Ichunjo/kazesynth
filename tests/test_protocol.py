@@ -5,8 +5,11 @@ from kazesynth_worker.protocol import (
     ErrorEvent,
     EventType,
     OutputFormat,
+    OutputsEvent,
     ProgressEvent,
     StartEvent,
+    VideoNodeInfo,
+    Zone,
     decode_line,
     encode_event,
 )
@@ -49,3 +52,24 @@ def test_broken_events_are_not_events() -> None:
     assert decode_line(EVENT_PREFIX + '{"no_type": 1}') is None
     # A native plugin writing in the middle of our line must not crash the reader.
     assert decode_line(EVENT_PREFIX + '{"type":"log","mess plugin noise') is None
+
+
+def test_zones_round_trip() -> None:
+    node = VideoNodeInfo(
+        index=0,
+        kind="video",
+        width=64,
+        height=48,
+        format="YUV420P8",
+        bits=8,
+        fps_num=24,
+        fps_den=1,
+        num_frames=100,
+        has_alpha=False,
+        y4m_problem=None,
+        props={},
+        zones=[Zone(start=0, end=9, option="b", value=1.5), Zone(start=50, end=99, option="q", value=20)],
+    )
+    raw = encode_event(OutputsEvent(type=EventType.OUTPUTS, outputs=[node]))
+    event = decode_line(raw.decode("ascii").rstrip("\n"))
+    assert event == {"type": "outputs", "outputs": [node]}

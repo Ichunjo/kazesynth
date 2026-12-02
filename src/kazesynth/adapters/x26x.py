@@ -67,7 +67,7 @@ def clip_args(
     *,
     x265: bool,
 ) -> list[str]:
-    """The flags that describe the clip, without the flags the user already sets."""
+    """The flags that come from the probe (clip props and zones), without the flags the user already sets."""
     if node["kind"] != "video":
         return []
 
@@ -128,6 +128,10 @@ def _clip_flags(node: VideoNodeInfo, *, x265: bool) -> list[tuple[str, str]]:
     sar_num, sar_den = props.get("sar_num", 0), props.get("sar_den", 0)
     if sar_num > 0 and sar_den > 0:
         flags.append(("--sar", f"{sar_num}:{sar_den}"))
+
+    if node["zones"]:
+        zones = "/".join(f"{zone['start']},{zone['end']},{zone['option']}={zone['value']}" for zone in node["zones"])
+        flags.append(("--zones", zones))
 
     return flags
 

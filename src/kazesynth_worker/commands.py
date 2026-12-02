@@ -14,7 +14,8 @@ from typing import BinaryIO
 
 import vapoursynth as vs
 
-from . import script, streams, wave, y4m
+from . import script, streams, wave, y4m, zones
+from .exception import ZonesError
 from .protocol import (
     DoneEvent,
     EnvEvent,
@@ -54,13 +55,25 @@ def env() -> ExitCode:
 
 
 def probe(path: Path, args: list[tuple[str, str]]) -> ExitCode:
-    outputs = _load_script(path, args)
-    if outputs is None:
+    loaded = _load_script(path, args)
+    if loaded is None:
         return ExitCode.SCRIPT_ERROR
+
+    outputs, namespace = loaded
+    frames = {
+        index: output.clip.num_frames for index, output in outputs.items() if not isinstance(output, vs.AudioNode)
+    }
+
+    try:
+        found = zones.parse(namespace.get(zones.GLOBAL_NAME), frames)
+    except ZonesError as error:
+        streams.emit(ErrorEvent(type=EventType.ERROR, kind="script", message=str(error)))
+        return ExitCode.SCRIPT_ERROR
+
     streams.emit(
         OutputsEvent(
             type=EventType.OUTPUTS,
-            outputs=[script.describe(index, output) for index, output in sorted(outputs.items())],
+            outputs=[script.describe(index, output, found.get(index, [])) for index, output in sorted(outputs.items())],
         )
     )
     return ExitCode.OK
@@ -81,10 +94,11 @@ def render(
     running.set()
     streams.start_command_reader(running, exit_on_eof=supervised)
 
-    outputs = _load_script(path, args)
-    if outputs is None:
+    loaded = _load_script(path, args)
+    if loaded is None:
         return ExitCode.SCRIPT_ERROR
 
+    outputs, _namespace = loaded
     if node_index not in outputs:
         streams.emit(ErrorEvent(type=EventType.ERROR, kind="node", message=f"Output {node_index} does not exist"))
         return ExitCode.SCRIPT_ERROR
@@ -105,7 +119,7 @@ def render(
     return _write(frames_out, selected, fmt, running)
 
 
-def _load_script(path: Path, args: list[tuple[str, str]]) -> dict[int, script.Output] | None:
+def _load_script(path: Path, args: list[tuple[str, str]]) -> tuple[dict[int, script.Output], dict[str, object]] | None:
     try:
         return script.load(path, dict(args))
     except Exception:  # noqa: BLE001

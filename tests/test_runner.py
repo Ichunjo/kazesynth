@@ -84,6 +84,7 @@ def _spec(
         has_alpha=False,
         y4m_problem=None,
         props={},
+        zones=[],
     )
     return EncodeSpec(
         python=vs_python,

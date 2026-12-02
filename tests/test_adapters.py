@@ -7,7 +7,7 @@ import pytest
 
 from kazesynth.adapters import ADAPTERS, EncoderProgress, OptionKind, flag, options_to_args
 from kazesynth.adapters.x26x import MATRIX, PRIMARIES, TRANSFER
-from kazesynth_worker.protocol import AudioNodeInfo, VideoNodeInfo, VideoProps
+from kazesynth_worker.protocol import AudioNodeInfo, VideoNodeInfo, VideoProps, Zone
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -37,8 +37,13 @@ def test_known_bool_options_send_their_real_flags() -> None:
     assert options_to_args({"cutree": "1"}, known) == ["--cutree", "1"]
 
 
-def _video(frames: int, bits: int | None = None, props: VideoProps | None = None) -> VideoNodeInfo:
-    """A probed video node. By default it has no bit depth and no props, so no clip flags are added."""
+def _video(
+    frames: int,
+    bits: int | None = None,
+    props: VideoProps | None = None,
+    zones: list[Zone] | None = None,
+) -> VideoNodeInfo:
+    """A probed video node. By default it has no bit depth, no props and no zones, so no flags are added."""
     return VideoNodeInfo(
         index=0,
         kind="video",
@@ -52,6 +57,7 @@ def _video(frames: int, bits: int | None = None, props: VideoProps | None = None
         has_alpha=False,
         y4m_problem=None,
         props=props or {},
+        zones=zones or [],
     )
 
 
@@ -259,3 +265,22 @@ def test_x264_user_input_range_also_drops_the_auto_range() -> None:
     # A user --range alone keeps the auto --input-range: x264 then converts, as asked.
     flags = _clip_flags("x264", node, options={"range": "pc"})
     assert flags[flags.index("--input-range") + 1] == "tv"
+
+
+ZONES = [
+    Zone(start=0, end=99, option="b", value=1.5),
+    Zone(start=200, end=239, option="q", value=14),
+]
+
+
+@pytest.mark.parametrize("tool", ["x265", "x264"])
+def test_zones_are_sent(tool: str) -> None:
+    assert _clip_flags(tool, _video(240, zones=ZONES)) == ["--zones", "0,99,b=1.5/200,239,q=14"]
+
+
+@pytest.mark.parametrize("tool", ["x265", "x264"])
+def test_user_zones_win(tool: str) -> None:
+    flags = _clip_flags(tool, _video(240, zones=ZONES), extra_args=["--zones=10,20,b=2"])
+    assert flags == ["--zones=10,20,b=2"], "only the user's zones are sent"
+    flags = _clip_flags(tool, _video(240, zones=ZONES), options={"zones": "10,20,b=2"})
+    assert flags == ["--zones", "10,20,b=2"], "only the user's zones are sent"

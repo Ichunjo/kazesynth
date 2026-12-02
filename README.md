@@ -181,3 +181,27 @@ Kazé reads the props of frame 0 and adds these flags:
 - A flag you set yourself always wins. `-D` counts as `--output-depth`.
 - A missing or unspecified prop sends nothing. Kazé never guesses.
 - If you set `--input-range` for x264, Kazé does not send `--range` either.
+
+### Zones
+
+A script can give frame ranges their own rate control with a `KAZE_ZONES` variable.
+Kazé sends them to x264 and x265 as `--zones`.
+
+```python
+# A list applies to all video outputs.
+KAZE_ZONES = [
+    (1200, 1450, {"b": 1.5}),  # 1.5 times the bitrate
+    (30000, 30200, {"q": 14}),  # a fixed QP of 14
+]
+
+# A dict sets the zones of each output.
+KAZE_ZONES = {0: [(1200, 1450, {"b": 1.5})]}
+```
+
+- Each zone is `(start, end, {"b": number})` or `(start, end, {"q": integer})`.
+  `end` is the last frame of the zone.
+- The frame numbers are those of the output, after any trim in the script.
+- Zones must not overlap. Their order does not matter.
+- Kazé reads the zones when the job starts, so a change to the script applies to the next run.
+- An invalid zone fails the job with a message, before the encode starts.
+- A `--zones` that you set yourself wins.

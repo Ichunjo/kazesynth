@@ -15,7 +15,7 @@ import json
 from enum import IntEnum, StrEnum
 from typing import Final, Literal, NotRequired, TypedDict, cast
 
-PROTOCOL_VERSION: Final = 1
+PROTOCOL_VERSION: Final = 2
 EVENT_PREFIX: Final = "@@VSENC "
 EVENT_PREFIX_BYTES: Final = EVENT_PREFIX.encode("ascii")
 
@@ -92,6 +92,17 @@ class VideoProps(TypedDict, total=False):
     """``_SARDen``."""
 
 
+class Zone(TypedDict):
+    """A frame range with its own rate control, for the ``--zones`` flag of x264 and x265."""
+
+    start: int
+    end: int
+    """The last frame of the zone (included)."""
+    option: Literal["b", "q"]
+    """``b`` multiplies the bitrate. ``q`` forces a QP."""
+    value: float
+
+
 class VideoNodeInfo(TypedDict):
     index: int
     kind: Literal["video"]
@@ -109,6 +120,8 @@ class VideoNodeInfo(TypedDict):
     """Why the clip cannot be written as Y4M, or None if it can."""
     props: VideoProps
     """Empty when frame 0 cannot be rendered."""
+    zones: list[Zone]
+    """From ``KAZE_ZONES`` in the script, sorted by frame. Empty when the script has none."""
 
 
 class AudioNodeInfo(TypedDict):

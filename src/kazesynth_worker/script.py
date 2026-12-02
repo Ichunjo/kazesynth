@@ -11,7 +11,7 @@ from typing import cast
 import vapoursynth as vs
 
 from . import y4m
-from .protocol import AudioNodeInfo, NodeInfo, VideoNodeInfo, VideoProps
+from .protocol import AudioNodeInfo, NodeInfo, VideoNodeInfo, VideoProps, Zone
 
 type Output = vs.VideoOutputTuple | vs.AudioNode
 
@@ -27,8 +27,8 @@ FRAME_PROPS = (
 )
 
 
-def load(path: Path, args: dict[str, str]) -> dict[int, Output]:
-    """Run a script the same way vspipe does and return its outputs."""
+def load(path: Path, args: dict[str, str]) -> tuple[dict[int, Output], dict[str, object]]:
+    """Run a script the same way vspipe does and return its outputs and its globals."""
     path = path.resolve()
     os.chdir(path.parent)
 
@@ -36,12 +36,12 @@ def load(path: Path, args: dict[str, str]) -> dict[int, Output]:
     sys.argv = [str(path)]
 
     vs.clear_outputs()
-    runpy.run_path(str(path), init_globals=dict(args), run_name="__vapoursynth__")
+    namespace = runpy.run_path(str(path), init_globals=dict(args), run_name="__vapoursynth__")
 
-    return vs.get_outputs().copy()
+    return vs.get_outputs().copy(), namespace
 
 
-def describe(index: int, output: Output) -> NodeInfo:
+def describe(index: int, output: Output, zones: list[Zone]) -> NodeInfo:
     """Describe one output node as plain JSON data."""
     if isinstance(output, vs.AudioNode):
         return AudioNodeInfo(
@@ -72,6 +72,7 @@ def describe(index: int, output: Output) -> NodeInfo:
         has_alpha=output.alpha is not None,
         y4m_problem=y4m.check_clip(clip),
         props=frame_props(index, clip),
+        zones=zones,
     )
 
 

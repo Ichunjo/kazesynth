@@ -942,6 +942,7 @@ def _video_node(index: int, fmt: str, problem: str | None) -> VideoNodeInfo:
         has_alpha=False,
         y4m_problem=problem,
         props={},
+        zones=[],
     )
 
 
