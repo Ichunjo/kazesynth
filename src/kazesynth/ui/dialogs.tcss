@@ -1,6 +1,6 @@
-/* Modal dialogs: confirm, prompt, choice. */
+/* Modal dialogs */
 
-ConfirmDialog, PromptDialog, ChoiceDialog {
+ConfirmDialog, PromptDialog, ChoiceDialog, ExtraInputDialog {
   align: center middle;
 }
 

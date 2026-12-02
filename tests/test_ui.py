@@ -13,6 +13,7 @@ from typing import ClassVar, override
 import pytest
 from textual.app import App, ComposeResult
 from textual.command import CommandList, CommandPalette
+from textual.coordinate import Coordinate
 from textual.geometry import Region
 from textual.pilot import Pilot
 from textual.widgets import (
@@ -49,7 +50,7 @@ from kazesynth.server import serve_jobs
 from kazesynth.store import Store
 from kazesynth.ui.app import KazeApp
 from kazesynth.ui.base import selected_row_key
-from kazesynth.ui.dialogs import ChoiceDialog, ConfirmDialog, PromptDialog
+from kazesynth.ui.dialogs import ChoiceDialog, ConfirmDialog, ExtraInputDialog, PromptDialog
 from kazesynth.ui.screens.batch import BatchScreen
 from kazesynth.ui.screens.jobs import JobDetailScreen, JobsScreen, TaskLog
 from kazesynth.ui.screens.menu import MainMenu
@@ -993,6 +994,124 @@ async def test_new_job_nodes_show_problems_outside_the_table(tmp_path: Path, wor
         assert not screen._choices[1].use
 
 
+async def test_new_job_adds_changes_and_removes_extra_mux_files(tmp_path: Path, worker: Path) -> None:
+    app = make_app(tmp_path, worker)
+    subs = tmp_path / "subs eng.ass"
+    source = tmp_path / "source.mkv"
+    subs.write_text("", encoding="utf-8")
+    source.write_bytes(b"")
+
+    async with app.run_test(size=SIZE) as pilot:
+        screen = NewJobScreen()
+        app.push_screen(screen)
+        await wait_for(pilot, lambda: bool(screen.query("#extras")))
+        screen._script = tmp_path / "clip.vpy"
+        screen._python = Path(sys.executable)
+        screen._show_outputs({0: _video_node(0, "YUV420P10", None)})
+        screen._submit_nodes()
+        await wait_for(pilot, lambda: screen._step == "step-output")
+        extras = screen.query_one("#extras", DataTable)
+
+        async def open_dialog(key: str) -> ExtraInputDialog:
+            await pilot.press(key)
+            await wait_for(pilot, lambda: isinstance(app.screen, ExtraInputDialog))
+            dialog = app.screen
+            assert isinstance(dialog, ExtraInputDialog)
+            return dialog
+
+        # "a" in a text field is typed (it replaces the text selected on focus), not a shortcut.
+        name = screen.query_one("#name", Input)
+        name.focus()
+        await pilot.press("a")
+        assert name.value == "a"
+        assert screen.is_current
+        assert not screen.check_action("remove_extra", ())
+
+        # Add the subtitles. Quotes around the path are removed, as in the other path fields.
+        extras.focus()
+        dialog = await open_dialog("a")
+        dialog.query_one("#path", Input).value = f'"{subs}"'
+        dialog.query_one("#language", Input).value = "eng"
+        dialog.query_one("#name", Input).value = "Full subtitles"
+        dialog.query_one("#default", Select).value = "yes"
+        dialog.query_one("#args", Input).value = '--sub-charset "0:UTF-8"'
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: extras.row_count == 1)
+        meta = TrackMeta("eng", "Full subtitles", default=True)
+        assert screen._extras == [ExtraInput(subs.resolve(), 0, meta, ("--sub-charset", "0:UTF-8"))]
+        cells = [str(cell) for cell in extras.get_row_at(0)]
+        assert cells == ["subs eng.ass", "0", "eng", "Full subtitles", "default", "--sub-charset 0:UTF-8"]
+
+        # A missing file keeps the dialog open.
+        dialog = await open_dialog("a")
+        dialog.query_one("#path", Input).value = str(tmp_path / "missing.ass")
+        await pilot.press("enter")
+        await pilot.pause()
+        assert dialog.is_current
+        dialog.query_one("#path", Input).value = str(source)
+        dialog.query_one("#args", Input).value = "--no-video --no-audio"
+        await pilot.press("enter")
+        await wait_for(pilot, lambda: extras.row_count == 2)
+        assert extras.cursor_row == 1, "the cursor goes to the new file"
+
+        # Enter changes the file under the cursor. The dialog starts from its values.
+        dialog = await open_dialog("enter")
+        assert dialog.query_one("#path", Input).value == str(source.resolve())
+        assert dialog.query_one("#args", Input).value == "--no-video --no-audio"
+        dialog.query_one("#forced", Select).value = "no"
+        dialog.query_one("#ok", Button).press()
+        await wait_for(pilot, lambda: screen.is_current and str(extras.get_cell_at(Coordinate(1, 4))) != "")
+        assert str(extras.get_cell_at(Coordinate(1, 4))) == "not forced"
+
+        # Delete removes the file under the cursor.
+        extras.move_cursor(row=0)
+        await pilot.press("delete")
+        await wait_for(pilot, lambda: extras.row_count == 1)
+        spec = screen.build_spec()
+        assert spec.mux is not None
+        assert spec.mux.extra_inputs == (
+            ExtraInput(source.resolve(), meta=TrackMeta(forced=False), args=("--no-video", "--no-audio")),
+        )
+        assert spec.mux.extra_args == ()
+
+        # mkvmerge options for the whole MKV. Quotes keep spaces, backslashes stay as typed.
+        mux_args = screen.query_one("#mux-args", Input)
+        mux_args.value = '--no-date --global-tags "D:\\ep 01\\tags.xml"'
+        spec = screen.build_spec()
+        assert spec.mux is not None
+        assert spec.mux.extra_args == ("--no-date", "--global-tags", "D:\\ep 01\\tags.xml")
+        mux_args.value = '--global-tags "D:\\ep'
+        with pytest.raises(ValueError, match="mkvmerge options"):
+            screen.build_spec()
+        assert screen._checked_spec() is None, "the user sees the error, the job is not added"
+        mux_args.value = ""
+
+        # Chapters and attachments. Patterns stay patterns in the job.
+        chapters = tmp_path / "chapters.xml"
+        chapters.write_text("<Chapters/>", encoding="utf-8")
+        fonts = tmp_path / "Show [BD]" / "fonts"
+        fonts.mkdir(parents=True)
+        (fonts / "Main.ttf").write_bytes(b"")
+        screen.query_one("#chapters", Input).value = f'"{chapters}"'
+        attachments = screen.query_one("#attachments", Input)
+        attachments.value = f'"{fonts / "*.ttf"}" {source}'
+        spec = screen.build_spec()
+        assert spec.mux is not None
+        assert spec.mux.chapters == chapters.resolve()
+        assert spec.mux.attachments == ((fonts / "*.ttf").resolve(), source.resolve())
+        attachments.value = str(fonts / "*.otf")
+        with pytest.raises(ValueError, match="Attachments: no attachment file found"):
+            screen.build_spec()
+        attachments.value = ""
+        screen.query_one("#chapters", Input).value = str(tmp_path / "missing.xml")
+        with pytest.raises(ValueError, match="Chapter file not found"):
+            screen.build_spec()
+
+        # Muxing off: no mux, so no extra files.
+        screen.query_one("#mux", Checkbox).value = False
+        assert screen.build_spec().mux is None
+
+
 async def test_cancel_during_probe(tmp_path: Path, worker: Path, vs_python: Path) -> None:
     app = make_app(tmp_path, worker)
     spec = JobSpec(
@@ -1180,6 +1299,9 @@ async def test_edit_job_keeps_what_the_wizard_does_not_show(tmp_path: Path, work
     # so any existing file will do. Without it, a "tools not found" dialog blocks the save.
     app = make_app(tmp_path, worker, Settings(tools={"mkvmerge": sys.executable}))
     custom = tmp_path / "custom"
+    (custom / "fonts").mkdir(parents=True)
+    (custom / "fonts" / "Main.ttf").write_bytes(b"")
+    (custom / "chapters.xml").write_text("<Chapters/>", encoding="utf-8")
     original = JobSpec(
         name="ep01",
         script=(TESTS_DIR / "scripts" / "patterns.vpy").resolve(),
@@ -1198,6 +1320,8 @@ async def test_edit_job_keeps_what_the_wizard_does_not_show(tmp_path: Path, work
             title="Episode 01 - Title",
             extra_inputs=(ExtraInput(path=custom / "subs.ass", meta=TrackMeta(language="eng", forced=True)),),
             extra_args=("--no-date",),
+            chapters=custom / "chapters.xml",
+            attachments=(custom / "fonts" / "*.ttf",),
         ),
     )
 
@@ -1239,6 +1363,17 @@ async def test_edit_job_keeps_what_the_wizard_does_not_show(tmp_path: Path, work
         await pilot.pause()
         assert screen.query_one("#name", Input).value == "ep01"
         assert screen.query_one("#mux-name", Input).value == "Episode 01 [final].mkv"
+        assert screen.query_one("#mux-args", Input).value == "--no-date"
+        assert screen.query_one("#chapters", Input).value == str(custom / "chapters.xml")
+        assert screen.query_one("#attachments", Input).value == str(custom / "fonts" / "*.ttf")
+        assert [str(cell) for cell in screen.query_one("#extras", DataTable).get_row_at(0)] == [
+            "subs.ass",
+            "0",
+            "eng",
+            "",
+            "forced",
+            "",
+        ]
         screen._add_job()
         await wait_for(pilot, lambda: isinstance(app.screen, JobsScreen))
         await header_ready(pilot, app)

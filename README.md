@@ -44,6 +44,8 @@ tool = "flac"
 
 [mux]
 output = "Episode 01.mkv"
+chapters = "chapters.xml" # optional: XML or OGM text
+attachments = ["fonts/*"] # optional: files to attach; * and ? work in the file name
 ```
 
 ### CLI

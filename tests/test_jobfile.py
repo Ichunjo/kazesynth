@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tomllib
 from pathlib import Path
 
@@ -35,6 +36,8 @@ output = "out/audio.flac"
 output = "ep01.mkv"
 title = "Episode 01"
 keep_intermediates = false
+chapters = "chapters.xml"
+attachments = ["fonts/*.ttf", "cover.jpg"]
 
 [[mux.input]]
 path = "ep01.ass"
@@ -68,6 +71,10 @@ def test_load_job_file(tmp_path: Path) -> None:
     assert spec.mux is not None
     assert spec.mux.output == (tmp_path / "ep01.mkv").resolve()
     assert spec.mux.keep_intermediates is False
+    assert spec.mux.chapters == (tmp_path / "chapters.xml").resolve()
+    assert spec.mux.attachments == ((tmp_path / "fonts" / "*.ttf").resolve(), (tmp_path / "cover.jpg").resolve()), (
+        "patterns are kept, not expanded"
+    )
     assert spec.mux.extra_inputs == (
         ExtraInput(
             path=(tmp_path / "ep01.ass").resolve(),
@@ -80,6 +87,16 @@ def test_load_job_file(tmp_path: Path) -> None:
 def test_json_round_trip(tmp_path: Path) -> None:
     spec = load_job_file(_write(tmp_path, JOB), PRESETS, ADAPTERS)
     assert spec_from_json(spec_to_json(spec), ADAPTERS) == spec
+
+
+def test_json_leaves_out_unset_chapters_and_attachments(tmp_path: Path) -> None:
+    # An older background process rejects keys it does not know.
+    spec = load_job_file(_write(tmp_path, JOB), PRESETS, ADAPTERS)
+    assert spec.mux is not None
+    plain = spec._replace(mux=spec.mux._replace(chapters=None, attachments=()))
+    mux = json.loads(spec_to_json(plain))["mux"]
+    assert "chapters" not in mux
+    assert "attachments" not in mux
 
 
 def test_track_overrides_preset(tmp_path: Path) -> None:
@@ -200,6 +217,7 @@ def test_written_paths_are_relative_inside_the_folder(tmp_path: Path) -> None:
     text = job_file_text(spec, tmp_path)
     assert 'script = "scripts/ep01.vpy"' in text
     assert 'output = "out/audio.flac"' in text
+    assert 'attachments = ["fonts/*.ttf", "cover.jpg"]' in text
 
     moved = tmp_path / "elsewhere" / "job.toml"
     write_job_file(spec, moved)

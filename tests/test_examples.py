@@ -48,6 +48,7 @@ def test_movie() -> None:
     assert spec.tracks[2].encoder.options["bitrate"] == 96
     assert spec.mux is not None
     assert len(spec.mux.extra_inputs) == 3
+    assert spec.mux.attachments == ((EXAMPLES / "02-movie" / "fonts" / "*").resolve(),)
 
 
 def test_series_finds_the_episodes_from_the_scripts() -> None:

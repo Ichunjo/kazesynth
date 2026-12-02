@@ -472,14 +472,22 @@ class Scheduler:
         log: TextIO,
     ) -> tuple[State, str | None]:
         assert spec.mux is not None
+
         tracks: list[mkvmerge.MuxTrack] = []
         for track in spec.tracks:
             node = outputs.get(track.node)
             fps = Fraction(node["fps_num"], node["fps_den"]) if node is not None and node["kind"] == "video" else None
             tracks.append(mkvmerge.MuxTrack(path=track.output, meta=track.meta, fps=fps))
         binary = self._binary(None, "mkvmerge", mkvmerge.DEFAULT_BINARY)
+
+        try:
+            attachments = mkvmerge.find_attachments(spec.mux.attachments)
+        except ValueError as error:
+            raise TaskFailedError(f"Cannot mux: {error}") from error
+
         spec.mux.output.parent.mkdir(parents=True, exist_ok=True)
-        command = mkvmerge.build_args(binary, spec.mux, tracks)
+        command = mkvmerge.build_args(binary, spec.mux, tracks, attachments)
+
         log.write(f"=== muxer: {format_command(command)}\n")
         run = MuxRun(command, self._output_handler(active.job.id, index, log))
         active.run = run

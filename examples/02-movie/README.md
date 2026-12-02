@@ -1,6 +1,6 @@
 # 02 – A movie with presets and subtitles
 
-One job with three encoded tracks, two subtitle files and the chapters of the source.
+One job with three encoded tracks, two subtitle files, their fonts and the chapters of the source.
 The encoder options come from global presets.
 
 ```
@@ -9,6 +9,7 @@ The encoder options come from global presets.
 ├── subs/                  your subtitles (not included)
 │   ├── movie.eng.ass
 │   └── signs.eng.ass
+├── fonts/                 the fonts of the subtitles (not included)
 ├── movie.vpy              the script, with 3 outputs
 └── movie.toml             the job file
 ```
@@ -45,6 +46,15 @@ The last input takes only the chapters from `movie.mkv`.
 
 Kazé makes `path` absolute, but it does not change `args` or `[mux] extra_args`.
 So for a file, use a `[[mux.input]]`, not a relative path in `extra_args`.
+
+## Chapters and attachments
+
+`attachments = ["fonts/*"]` attaches every file in `fonts/`.
+Kazé finds the files just before the mux. If no file matches, the mux fails and says why.
+`*` and `?` work in the file name, not in folder names.
+
+For a chapter file, add `chapters = "chapters.xml"` to `[mux]`.
+This example takes the chapters from `movie.mkv` instead.
 
 ## Run it
 

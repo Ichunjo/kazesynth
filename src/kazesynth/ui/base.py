@@ -143,9 +143,12 @@ def split_args(text: str) -> tuple[str, ...]:
     return tuple(lexer)
 
 
-def join_args(args: Iterable[str]) -> str:
-    """Write arguments one per line, quoted so that ``split_args`` gives them back."""
-    return "\n".join(_quote_arg(arg) for arg in args)
+def join_args(args: Iterable[str], sep: str = "\n") -> str:
+    """
+    Write arguments quoted so that ``split_args`` gives them back.
+    One per line by default.
+    """
+    return sep.join(_quote_arg(arg) for arg in args)
 
 
 def _quote_arg(arg: str) -> str:

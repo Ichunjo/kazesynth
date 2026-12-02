@@ -28,13 +28,23 @@ from textual.widgets.option_list import Option
 from kazesynth_worker.protocol import NodeInfo
 
 from ... import envs
+from ...adapters import mkvmerge
 from ...envs import EnvironmentInfo
 from ...exception import DaemonError
-from ...model import EncoderSettings, JobRecord, JobSpec, MuxSpec, TrackMeta, TrackSpec
+from ...model import EncoderSettings, ExtraInput, JobRecord, JobSpec, MuxSpec, TrackMeta, TrackSpec
 from ...tools import missing_tools
 from ...workerio import WorkerError, probe
-from ..base import KazeScreen, PathSuggester, parse_key_values, selected_row_key, theme_color, unquote
-from ..dialogs import ChoiceDialog, ConfirmDialog, PromptDialog, save_job_file_dialog
+from ..base import (
+    KazeScreen,
+    PathSuggester,
+    join_args,
+    parse_key_values,
+    selected_row_key,
+    split_args,
+    theme_color,
+    unquote,
+)
+from ..dialogs import ChoiceDialog, ConfirmDialog, ExtraInputDialog, PromptDialog, save_job_file_dialog
 
 _STEPS = ("step-script", "step-python", "step-nodes", "step-output")
 _NODE_ACTIONS = frozenset({"toggle_node", "pick_encoder", "set_language"})
@@ -94,6 +104,8 @@ class NewJobScreen(KazeScreen):
         Binding("space", "toggle_node", "Use/skip"),
         Binding("e", "pick_encoder", "Encoder"),
         Binding("l", "set_language", "Language"),
+        Binding("a", "add_extra", "Add mux file"),
+        Binding("delete", "remove_extra", "Remove mux file"),
     ]
 
     def __init__(self, edit: JobRecord | None = None) -> None:
@@ -109,6 +121,8 @@ class NewJobScreen(KazeScreen):
         self._python: Path | None = None
         self._outputs: dict[int, NodeInfo] = {}
         self._choices: dict[int, _NodeChoice] = {}
+        self._extras: list[ExtraInput] = []
+        """Files that mkvmerge adds as they are. Kept when muxing is turned off and on again."""
 
     @override
     def compose(self) -> ComposeResult:
@@ -150,6 +164,14 @@ class NewJobScreen(KazeScreen):
                 yield Label("MKV file name (empty: <job name>.mkv)")
                 yield Input(id="mux-name")
                 yield Checkbox("Keep the encoded tracks after muxing", value=True, id="keep")
+                yield Label("Chapter file (XML or OGM text; empty: none)")
+                yield Input(suggester=PathSuggester(frozenset({".xml", ".txt"})), id="chapters")
+                yield Label('Attachments: files or patterns, separated by spaces. Quote spaces: "D:\\ep 01\\fonts\\*"')
+                yield Input(id="attachments")
+                yield Label("Other mkvmerge options for the whole MKV, e.g. --no-date")
+                yield Input(id="mux-args")
+                yield Label("Other files to mux as they are: a = add, Enter = change, Delete = remove")
+                yield DataTable(id="extras", cursor_type="row", zebra_stripes=True)
                 yield Label("Queue")
                 yield Select([(name, name) for name in queues], value=queue, allow_blank=False, id="queue")
                 with Horizontal(classes="dialog-buttons"):
@@ -163,6 +185,9 @@ class NewJobScreen(KazeScreen):
             table.add_column(label, key=key)
         table.add_column("Encoder", key="encoder")
         table.add_column("Language", key="language")
+        extras = self.query_one("#extras", DataTable)
+        for label in ("File", "Track", "Language", "Name", "Flags", "mkvmerge options"):
+            extras.add_column(label)
         if self._edit is not None:
             spec = self._edit.spec
             self.query_one("#script", Input).value = str(spec.script)
@@ -175,6 +200,11 @@ class NewJobScreen(KazeScreen):
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         if action in _NODE_ACTIONS:
             return self._step == "step-nodes" and bool(self._outputs)
+        if action == "add_extra":
+            return self._step == "step-output"
+        if action == "remove_extra":
+            extras = self.query_one("#extras", DataTable)
+            return self._step == "step-output" and self.focused is extras and extras.row_count > 0
         return True
 
     @override
@@ -208,14 +238,19 @@ class NewJobScreen(KazeScreen):
             case "python-other" if unquote(event.value):
                 self._add_candidate(Path(unquote(event.value)).expanduser(), "entered by you")
                 event.input.value = ""
-            case "name" | "folder" | "mux-name":
+            case "name" | "folder" | "mux-name" | "chapters" | "attachments" | "mux-args":
                 self._add_job()
             case _:
                 pass
 
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
-        if self._step == "step-nodes":
-            self._submit_nodes()
+        match event.data_table.id:
+            case "nodes" if self._step == "step-nodes":
+                self._submit_nodes()
+            case "extras" if event.row_key.value is not None:
+                self._edit_extra(int(event.row_key.value))
+            case _:
+                pass
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         if event.data_table.id == "nodes":
@@ -263,7 +298,27 @@ class NewJobScreen(KazeScreen):
         current = self._choices[index].meta.language or ""
         self.app.push_screen(PromptDialog(f"Language of output {index} (e.g. jpn, eng; empty: none)", current), apply)
 
+    def action_add_extra(self) -> None:
+        def apply(extra: ExtraInput | None) -> None:
+            if extra is not None:
+                self._extras.append(extra)
+                self._fill_extras(len(self._extras) - 1)
+
+        self.app.push_screen(ExtraInputDialog("Add a file to the mux"), apply)
+
+    def action_remove_extra(self) -> None:
+        key = selected_row_key(self.query_one("#extras", DataTable))
+        if key is None:
+            return
+        index = int(key)
+        del self._extras[index]
+        self._fill_extras(index)
+
     def build_spec(self) -> JobSpec:
+        """
+        Build the job from the wizard's fields.
+        Raises ValueError when a field cannot be read.
+        """
         assert self._script is not None
         assert self._python is not None
         raw = (
@@ -293,15 +348,24 @@ class NewJobScreen(KazeScreen):
             output = folder / (raw[2] or f"{name}.mkv")
             if keep_paths and old_mux is not None:
                 output = old_mux.output
+
             title = name
             if old_mux is not None and original is not None and old_mux.title != original.name:
                 title = old_mux.title or name
+
+            try:
+                extra_args = split_args(self.query_one("#mux-args", Input).value)
+            except ValueError as error:
+                raise ValueError(f"mkvmerge options: {error}") from error
+
             mux = MuxSpec(
                 output=output,
                 title=title,
                 keep_intermediates=self.query_one("#keep", Checkbox).value,
-                extra_inputs=old_mux.extra_inputs if old_mux else (),
-                extra_args=old_mux.extra_args if old_mux else (),
+                extra_inputs=tuple(self._extras),
+                extra_args=extra_args,
+                chapters=self._chapters(),
+                attachments=self._attachments(),
             )
         return JobSpec(
             name=name,
@@ -551,6 +615,7 @@ class NewJobScreen(KazeScreen):
 
     def _fill_output_step(self) -> None:
         assert self._script is not None
+
         self._output_filled = True
         name, folder, mux_name = self._script.stem, str(self._script.parent), ""
         if self._edit is not None:
@@ -558,18 +623,75 @@ class NewJobScreen(KazeScreen):
             name = spec.name
             folder = str(spec.tracks[0].output.parent) if spec.tracks else folder
             self.query_one("#mux", Checkbox).value = spec.mux is not None
+
             if spec.mux is not None:
                 self.query_one("#keep", Checkbox).value = spec.mux.keep_intermediates
+                self.query_one("#mux-args", Input).value = join_args(spec.mux.extra_args, " ")
+                self.query_one("#chapters", Input).value = str(spec.mux.chapters or "")
+                self.query_one("#attachments", Input).value = join_args(map(str, spec.mux.attachments), " ")
+                self._extras = list(spec.mux.extra_inputs)
+                self._fill_extras(0)
+
                 if spec.mux.output.name != f"{name}.mkv":
                     mux_name = spec.mux.output.name
+
         self.query_one("#name", Input).value = name
         self.query_one("#folder", Input).value = folder
         self.query_one("#mux-name", Input).value = mux_name
         self._output_defaults = (name, folder, mux_name)
 
+    def _chapters(self) -> Path | None:
+        """The chapter file of the form. Raises ValueError when it does not exist."""
+        if not (text := unquote(self.query_one("#chapters", Input).value)):
+            return None
+        if not (path := Path(text).expanduser()).is_file():
+            raise ValueError(f"Chapter file not found: {path}")
+        return path.resolve()
+
+    def _attachments(self) -> tuple[Path, ...]:
+        """The attachment entries of the form. Raises ValueError when one finds no file."""
+        try:
+            args = split_args(self.query_one("#attachments", Input).value)
+            entries = tuple(Path(arg).expanduser().resolve() for arg in args)
+            mkvmerge.find_attachments(entries)
+        except ValueError as error:
+            raise ValueError(f"Attachments: {error}") from error
+        return entries
+
+    def _fill_extras(self, row: int) -> None:
+        """Show ``self._extras`` and put the cursor on ``row``."""
+        table = self.query_one("#extras", DataTable)
+        table.clear()
+
+        for index, extra in enumerate(self._extras):
+            table.add_row(*_extra_cells(extra), key=str(index))
+
+        if self._extras:
+            table.move_cursor(row=min(row, len(self._extras) - 1))
+        self.refresh_bindings()
+
+    def _edit_extra(self, index: int) -> None:
+        def apply(extra: ExtraInput | None) -> None:
+            if extra is not None:
+                self._extras[index] = extra
+                self._fill_extras(index)
+
+        self.app.push_screen(ExtraInputDialog(f"Mux file {index + 1}", self._extras[index]), apply)
+
+    def _checked_spec(self) -> JobSpec | None:
+        """``build_spec``, or None after telling the user what is wrong."""
+        try:
+            return self.build_spec()
+        except ValueError as error:
+            self.notify(str(error), severity="error")
+            return None
+
     @textual.work(exclusive=True)
     async def _add_job(self) -> None:
-        spec = self.build_spec()
+        spec = self._checked_spec()
+        if spec is None:
+            return
+
         queue = self.query_one("#queue", Select).value
         queue_name = queue if isinstance(queue, str) else "default"
         missing = missing_tools(spec, self.kaze.settings, self.kaze.adapters)
@@ -581,6 +703,7 @@ class NewJobScreen(KazeScreen):
             )
             if not await self.app.push_screen_wait(ConfirmDialog(question, "Continue")):
                 return
+
         outputs = [track.output for track in spec.tracks] + ([spec.mux.output] if spec.mux else [])
         existing = [path for path in outputs if path.exists()]
         if existing:
@@ -588,18 +711,22 @@ class NewJobScreen(KazeScreen):
             question = f"These files already exist and will be overwritten:\n{names}\nContinue?"
             if not await self.app.push_screen_wait(ConfirmDialog(question, "Continue")):
                 return
+
         if self._edit is not None:
             try:
                 await self.kaze.scheduler.replace_job(self._edit.id, spec, queue_name)
             except (ValueError, DaemonError) as error:
                 self.notify(str(error), severity="error")
                 return
+
             self.notify(f"Job {self._edit.id} ({spec.name}) saved. All its tasks will run again.")
         else:
             job_id = await self.kaze.call(self.kaze.scheduler.add_job(spec, queue_name))
             if job_id is None:
                 return
+
             self.notify(f"Job {job_id} ({spec.name}) added.")
+
         queue_record = self.kaze.store.get_queue(queue_name)
         if queue_record is not None and queue_record.paused:
             self.notify(
@@ -607,11 +734,29 @@ class NewJobScreen(KazeScreen):
                 severity="warning",
                 timeout=10,
             )
+
         if spec.python is not None:
             self.kaze.store.remember_interpreter(spec.script.parent, spec.python)
+
         self.kaze.action_show_jobs()
 
     @textual.work(exclusive=True)
     async def _save_job_file(self) -> None:
-        spec = self.build_spec()
-        await save_job_file_dialog(self.app, spec)
+        spec = self._checked_spec()
+        if spec is not None:
+            await save_job_file_dialog(self.app, spec)
+
+
+def _extra_cells(extra: ExtraInput) -> tuple[str | Text, ...]:
+    flags: list[str] = []
+    for word, flag in (("default", extra.meta.default), ("forced", extra.meta.forced)):
+        if flag is not None:
+            flags.append(word if flag else f"not {word}")
+    return (
+        Text(extra.path.name),
+        str(extra.track),
+        extra.meta.language or "",
+        Text(extra.meta.name or ""),
+        ", ".join(flags),
+        Text(join_args(extra.args, " ")),
+    )

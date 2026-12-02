@@ -17,10 +17,28 @@ class MuxTrack(NamedTuple):
     fps: Fraction | None = None
 
 
-def build_args(binary: str, spec: MuxSpec, tracks: Sequence[MuxTrack]) -> list[str]:
+def find_attachments(entries: Sequence[Path]) -> list[Path]:
+    files: list[Path] = []
+    for entry in entries:
+        if "*" in entry.name or "?" in entry.name:
+            found = sorted(path for path in entry.parent.glob(entry.name) if path.is_file())
+        else:
+            found = [entry] if entry.is_file() else []
+        if not found:
+            raise ValueError(f"no attachment file found for {entry}")
+        files += found
+
+    return list(dict.fromkeys(files))
+
+
+def build_args(binary: str, spec: MuxSpec, tracks: Sequence[MuxTrack], attachments: Sequence[Path] = ()) -> list[str]:
     args = [binary, "--gui-mode", "--output", str(spec.output)]
     if spec.title is not None:
         args += ["--title", spec.title]
+    if spec.chapters is not None:
+        args += ["--chapters", str(spec.chapters)]
+    for attachment in attachments:
+        args += ["--attach-file", str(attachment)]
     args += spec.extra_args
     for track in tracks:
         args += _meta_args(0, track.meta)

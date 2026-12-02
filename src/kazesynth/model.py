@@ -86,6 +86,9 @@ class MuxSpec(NamedTuple):
     extra_inputs: tuple[ExtraInput, ...] = ()
     extra_args: tuple[str, ...] = ()
     keep_intermediates: bool = True
+    chapters: Path | None = None
+    attachments: tuple[Path, ...] = ()
+    """Files, or patterns with * or ? in the file name. They are expanded just before the mux."""
 
 
 class JobSpec(NamedTuple):

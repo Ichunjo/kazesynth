@@ -230,6 +230,23 @@ async def test_unknown_node_fails_with_a_clear_reason(vs_python: Path, worker: P
     assert "Output 7 does not exist" in job.reason
 
 
+async def test_attachment_pattern_without_files_fails_the_mux(vs_python: Path, worker: Path, tmp_path: Path) -> None:
+    # mkvmerge is never started: any existing file will do.
+    h = Harness(tmp_path, worker, Settings(tools={"mkvmerge": sys.executable}), FAKES)
+    out = tmp_path / "out"
+    fonts = tmp_path / "fonts" / "*.ttf"
+    spec = _spec(vs_python, out)._replace(mux=MuxSpec(output=out / "job.mkv", attachments=(fonts,)))
+    job_id = h.scheduler.add_job(spec)
+    await h.run()
+
+    job = h.store.get_job(job_id)
+    assert job is not None
+    assert job.state == State.FAILED
+    assert job.reason is not None
+    assert f"no attachment file found for {fonts}" in job.reason
+    assert [t.state for t in h.store.tasks(job_id)] == [State.DONE, State.DONE, State.FAILED]
+
+
 # Short jobs are enough for the two tests below: the scheduler starts every allowed job
 # in one pass, and each job reports "running" before it can finish.
 
@@ -308,6 +325,11 @@ async def test_keep_alive_holds_an_idle_scheduler(worker: Path, tmp_path: Path) 
 )
 async def test_real_encode_and_mux(vs_python: Path, worker: Path, tmp_path: Path) -> None:
     out = tmp_path / "out"
+    chapters = tmp_path / "chapters.txt"
+    chapters.write_text("CHAPTER01=00:00:00.000\nCHAPTER01NAME=Intro\n", encoding="utf-8")
+    (tmp_path / "fonts").mkdir()
+    for name in ("Main.ttf", "Signs.ttf"):
+        (tmp_path / "fonts" / name).write_bytes(b"not a real font")
     spec = JobSpec(
         name="real",
         script=PATTERNS,
@@ -322,7 +344,13 @@ async def test_real_encode_and_mux(vs_python: Path, worker: Path, tmp_path: Path
             ),
             TrackSpec(node=1, encoder=EncoderSettings("flac"), output=out / "a.flac", meta=TrackMeta(language="jpn")),
         ),
-        mux=MuxSpec(output=out / "real.mkv", title="Real", keep_intermediates=False),
+        mux=MuxSpec(
+            output=out / "real.mkv",
+            title="Real",
+            keep_intermediates=False,
+            chapters=chapters,
+            attachments=(tmp_path / "fonts" / "*.ttf",),
+        ),
     )
     h = Harness(tmp_path, worker, Settings(), ADAPTERS)
     job_id = h.scheduler.add_job(spec)
@@ -346,6 +374,8 @@ async def test_real_encode_and_mux(vs_python: Path, worker: Path, tmp_path: Path
     assert tracks[0]["properties"]["language"] == "jpn"
     assert tracks[0]["properties"]["track_name"] == "Video"
     assert tracks[0]["properties"]["default_duration"] == 41708333
+    assert [a["file_name"] for a in info["attachments"]] == ["Main.ttf", "Signs.ttf"]
+    assert info["chapters"] == [{"num_entries": 1}]
 
 
 async def test_replace_job(vs_python: Path, worker: Path, tmp_path: Path) -> None:

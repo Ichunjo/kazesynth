@@ -50,6 +50,8 @@ tool = "x265"                          # x264, x265, flac, opusenc or qaac.
 # output = "episode.mkv"
 # title = "Episode 01"
 # keep_intermediates = true            # Keep the encoded track files after the mux.
+# chapters = "chapters.xml"            # A chapter file (XML or OGM text).
+# attachments = ["fonts/*"]            # Files to attach. * and ? work in the file name.
 # extra_args = []                      # mkvmerge arguments, passed unchanged.
 
 # Files muxed as they are, for example subtitles.
@@ -96,7 +98,9 @@ def parse_job(
     mux: MuxSpec | None = None
     if table.has("mux"):
         mux_table = table.table("mux")
-        mux_table.check_keys({"output", "title", "keep_intermediates", "extra_args", "input"})
+        mux_table.check_keys(
+            {"output", "title", "keep_intermediates", "chapters", "attachments", "extra_args", "input"}
+        )
         inputs: list[ExtraInput] = []
         for item in mux_table.tables("input"):
             item.check_keys({"path", "track", "args", *_META_KEYS})
@@ -109,12 +113,15 @@ def parse_job(
                 )
             )
         keep = mux_table.boolean_or_none("keep_intermediates")
+        chapters = mux_table.string_or_none("chapters")
         mux = MuxSpec(
             output=_path(base_dir, mux_table.string("output")),
             title=mux_table.string_or_none("title"),
             extra_inputs=tuple(inputs),
             extra_args=mux_table.str_list("extra_args"),
             keep_intermediates=True if keep is None else keep,
+            chapters=_path(base_dir, chapters) if chapters else None,
+            attachments=tuple(_path(base_dir, entry) for entry in mux_table.str_list("attachments")),
         )
 
     return JobSpec(
@@ -161,32 +168,40 @@ def job_file_text(spec: JobSpec, folder: Path) -> str:
         doc.add(tomlkit.comment("Kazé job file"))
         doc["name"] = spec.name
         doc["script"] = path_text(spec.script)
+
         if spec.python is not None:
             doc["python"] = path_text(spec.python)
+
         if spec.script_args:
             args = tomlkit.table()
             for key, value in spec.script_args.items():
                 args[key] = value
             doc["args"] = args
+
         tracks = tomlkit.aot()
         for track in spec.tracks:
             table = tomlkit.table()
             table["node"] = track.node
             table["tool"] = track.encoder.tool
+
             if track.encoder.binary is not None:
                 table["binary"] = track.encoder.binary
+
             if track.encoder.options:
                 check_writable(track.encoder.options)
                 options = tomlkit.inline_table()
                 for key, value in track.encoder.options.items():
                     options[key] = value
                 table["options"] = options
+
             if track.encoder.extra_args:
                 table["extra_args"] = list(track.encoder.extra_args)
             table["output"] = path_text(track.output)
+
             for key, value in track.meta.to_dict().items():
                 table[key] = value
             tracks.append(table)
+
         doc["track"] = tracks
         if spec.mux is not None:
             mux = tomlkit.table()
@@ -194,8 +209,13 @@ def job_file_text(spec: JobSpec, folder: Path) -> str:
             if spec.mux.title is not None:
                 mux["title"] = spec.mux.title
             mux["keep_intermediates"] = spec.mux.keep_intermediates
+            if spec.mux.chapters is not None:
+                mux["chapters"] = path_text(spec.mux.chapters)
+            if spec.mux.attachments:
+                mux["attachments"] = [path_text(entry) for entry in spec.mux.attachments]
             if spec.mux.extra_args:
                 mux["extra_args"] = list(spec.mux.extra_args)
+
             inputs = tomlkit.aot()
             for extra in spec.mux.extra_inputs:
                 item = tomlkit.table()
@@ -206,6 +226,7 @@ def job_file_text(spec: JobSpec, folder: Path) -> str:
                 for key, value in extra.meta.to_dict().items():
                     item[key] = value
                 inputs.append(item)
+
             if inputs:
                 mux["input"] = inputs
             doc["mux"] = mux
@@ -243,6 +264,10 @@ def spec_to_json(spec: JobSpec) -> str:
         }
         if spec.mux.title is not None:
             mux["title"] = spec.mux.title
+        if spec.mux.chapters is not None:
+            mux["chapters"] = str(spec.mux.chapters)
+        if spec.mux.attachments:
+            mux["attachments"] = [str(entry) for entry in spec.mux.attachments]
         data["mux"] = mux
     return json.dumps(data)
 

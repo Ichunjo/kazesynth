@@ -30,6 +30,7 @@ default = false
 output = "Movie (2024).mkv"
 title = "Movie"
 keep_intermediates = false # Delete the track files after the mux.
+attachments = ["fonts/*"]  # The fonts of the subtitles. * and ? work in the file name.
 
 # Files that mkvmerge adds as they are.
 # Relative paths start at the folder of this file.
