@@ -1,4 +1,3 @@
-import asyncio
 import sys
 from pathlib import Path
 from typing import Annotated
@@ -24,7 +23,7 @@ def _encoder_options(items: list[str] | None) -> dict[str, OptionValue]:
     return result
 
 
-def encode(
+async def encode(
     script: Path,
     /,
     *encoder_args: str,
@@ -55,24 +54,26 @@ def encode(
         arg: Script argument as key=value. Repeat for more arguments.
         opt: Encoder option as key=value, or key alone for a flag. Repeat for more options.
     """
-    adapter = ADAPTERS.get(encoder)
-    if adapter is None:
+    if (adapter := ADAPTERS.get(encoder)) is None:
         raise ValueError(f"Unknown encoder {encoder!r}. Choose one of: {', '.join(sorted(ADAPTERS))}")
+
     options = _encoder_options(opt)
     args = script_args(arg)
     ctx = Context.get()
+
     found = ctx.settings.resolve_binary(adapter.name, adapter.default_binary, binary)
     if found is None:
         where = binary or ctx.settings.tools.get(adapter.name) or f"{adapter.default_binary} in PATH"
         raise WorkerError(f"{adapter.name} was not found ({where}). Pass --binary.")
 
     script_python = resolve_python(script, python)
-    outputs, _logs = asyncio.run(probe(script_python, ctx.worker, script, args))
+    outputs, _logs = await probe(script_python, ctx.worker, script, args)
     output_node = find_output(outputs, node, video=adapter.is_video)
 
     frames = output_node["num_frames"]
     command = adapter.build_args(found, output, output_node, options=options, extra_args=list(encoder_args))
     print(f"Encoder command: {format_command(command)}", file=sys.stderr)
+
     spec = EncodeSpec(
         python=script_python,
         worker=ctx.worker,
@@ -84,8 +85,9 @@ def encode(
         script_args=args,
     )
     printer = Printer()
-    result = asyncio.run(EncodeRun(spec, lambda event: printer.run_event("", event)).run())
+    result = await EncodeRun(spec, lambda event: printer.run_event("", event)).run()
     printer.finish()
+
     print(
         f"{result.status}: {result.frames_written}/{result.expected_frames} frames in {result.seconds:.2f}s "
         f"(worker exit {result.worker_exit}, encoder exit {result.encoder_exit})",
@@ -93,4 +95,5 @@ def encode(
     )
     if result.reason:
         print(result.reason, file=sys.stderr)
+
     return 0 if result.status is Status.DONE else 1
