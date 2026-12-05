@@ -32,10 +32,25 @@ KEPT_LINES = 15
 
 
 class Progress(NamedTuple):
+    """
+    The progress of an encode.
+    ``frame`` counts encoded frames when the encoder reports them, else frames sent to it.
+    ``fps`` leaves out the time spent paused.
+    """
+
     frame: int
     total: int
     fps: float
     encoder: EncoderProgress | None
+
+    @property
+    def eta(self) -> str | None:
+        """The time left at the current speed, as ``h:mm:ss``."""
+        left = max(self.total - self.frame, 0)
+        if left and self.fps <= 0:
+            return None
+        seconds = round(left / self.fps) if left else 0
+        return f"{seconds // 3600}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
 
 
 class MuxProgress(NamedTuple):
@@ -88,6 +103,42 @@ class EncodeResult(NamedTuple):
     reason: str | None = None
 
 
+class ActiveTime:
+    """
+    The seconds spent running since ``start``, without the time spent paused.
+    Each method takes the current time, so tests can give their own.
+    """
+
+    def __init__(self) -> None:
+        self._started: float | None = None
+        self._paused_at: float | None = None
+        self._paused_total = 0.0
+
+    def start(self, now: float) -> None:
+        self._started = now
+
+    def pause(self, now: float) -> None:
+        if self._paused_at is None:
+            self._paused_at = now
+
+    def resume(self, now: float) -> None:
+        if self._paused_at is not None:
+            self._paused_total += self._paused_since_start(now)
+            self._paused_at = None
+
+    def seconds(self, now: float) -> float:
+        if self._started is None:
+            return 0.0
+        paused = self._paused_total + self._paused_since_start(now)
+        return max(now - self._started - paused, 0.0)
+
+    def _paused_since_start(self, now: float) -> float:
+        """The current pause, counted from ``start`` if it began before."""
+        if self._paused_at is None or self._started is None:
+            return 0.0
+        return now - max(self._paused_at, self._started)
+
+
 class EncodeRun:
     def __init__(self, spec: EncodeSpec, on_event: Callable[[RunEvent], None]) -> None:
         self.spec = spec
@@ -103,23 +154,27 @@ class EncodeRun:
         self._frames_seen = 0
         self._encoder_progress: EncoderProgress | None = None
         self._encoder_tail = deque[str](maxlen=KEPT_LINES)
+        self._active_time = ActiveTime()
 
     # Control
     async def pause(self) -> None:
         """Pause now, or as soon as the worker starts if it is not running yet."""
         self._paused = True
+        self._active_time.pause(time.monotonic())
         await self._send(Command.PAUSE)
 
     async def resume(self) -> None:
         self._paused = False
+        self._active_time.resume(time.monotonic())
         await self._send(Command.RESUME)
 
     async def stop(self) -> None:
-        """Cancel the task. The worker is killed; the encoder then sees end-of-file and exits."""
+        """
+        Cancel the task: kill the worker and the encoder at once.
+        The unfinished output stays on disk. A retry encodes it again.
+        """
         self._stop_requested = True
-        if self._worker is not None and self._worker.returncode is None:
-            with contextlib.suppress(ProcessLookupError):
-                self._worker.kill()
+        self._kill()
 
     # Running
     async def run(self) -> EncodeResult:
@@ -221,6 +276,7 @@ class EncodeRun:
                 self._error = event
                 self._emit(LogLine("worker", f"error: {event['message']}"))
             case EventType.START:
+                self._active_time.start(time.monotonic())
                 total = event["total_frames"]
                 if total != self.spec.expected_frames:
                     await self._fail(
@@ -229,14 +285,9 @@ class EncodeRun:
                     )
             case EventType.PROGRESS:
                 self._frames_seen = event["frame"]
-                self._emit(
-                    Progress(
-                        frame=self._frames_seen,
-                        total=event["total"],
-                        fps=event["fps"],
-                        encoder=self._encoder_progress,
-                    )
-                )
+                # Once the encoder reports progress, its lines drive the updates.
+                if self._encoder_progress is None:
+                    self._emit_progress()
             case EventType.DONE:
                 self._done = event
             case _:
@@ -249,6 +300,7 @@ class EncodeRun:
         progress = self.spec.adapter.parse_line(line)
         if progress is not None:
             self._encoder_progress = progress
+            self._emit_progress()
             return
         self._encoder_tail.append(line)
         self._emit(LogLine("encoder", line))
@@ -257,6 +309,13 @@ class EncodeRun:
 
     def _emit(self, event: RunEvent) -> None:
         self._on_event(event)
+
+    def _emit_progress(self) -> None:
+        encoder = self._encoder_progress
+        frame = encoder.frame if encoder is not None else self._frames_seen
+        seconds = self._active_time.seconds(time.monotonic())
+        fps = frame / seconds if seconds > 0 else 0.0
+        self._emit(Progress(frame=frame, total=self.spec.expected_frames, fps=fps, encoder=encoder))
 
     async def _send(self, command: Command) -> None:
         worker = self._worker
@@ -272,12 +331,14 @@ class EncodeRun:
         self._failure = self._failure or reason
         await self._kill_all()
 
-    async def _kill_all(self) -> None:
+    def _kill(self) -> None:
         for process in (self._worker, self._encoder):
             if process is not None and process.returncode is None:
                 with contextlib.suppress(ProcessLookupError):
                     process.kill()
 
+    async def _kill_all(self) -> None:
+        self._kill()
         for process in (self._worker, self._encoder):
             if process is not None:
                 await process.wait()

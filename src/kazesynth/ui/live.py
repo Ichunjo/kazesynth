@@ -25,13 +25,16 @@ class TaskProgress:
             else 0.0
         )
 
-    def text(self) -> str:
+    def text(self, *, paused: bool = False) -> str:
+        """While paused, the speed and the ETA are stale, so they are left out."""
         if self.mux_percent is not None:
             return f"mux {self.mux_percent}%"
-        parts = [f"{self.percent:5.1f}%", f"{self.frame}/{self.total}", f"{self.fps:.2f} fps"]
+        parts = [f"{self.percent:5.1f}%", f"{self.frame}/{self.total}"]
+        if not paused:
+            parts.append(f"{self.fps:.2f} fps")
         if self.bitrate_kbps is not None:
             parts.append(f"{self.bitrate_kbps:.0f} kb/s")
-        if self.eta:
+        if self.eta and not paused:
             parts.append(f"eta {self.eta}")
         return " · ".join(parts)
 
@@ -57,8 +60,8 @@ class LiveState:
             case TaskOutput(job_id=job_id, index=index, event=Progress() as progress):
                 current = self._task(job_id, index)
                 current.frame, current.total, current.fps = progress.frame, progress.total, progress.fps
+                current.eta = progress.eta
                 if progress.encoder is not None:
-                    current.eta = progress.encoder.eta
                     current.bitrate_kbps = progress.encoder.bitrate_kbps
             case TaskOutput(job_id=job_id, index=index, event=MuxProgress(percent=percent)):
                 self._task(job_id, index).mux_percent = percent

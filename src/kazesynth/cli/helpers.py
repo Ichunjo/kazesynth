@@ -153,8 +153,8 @@ class Printer:
                 text = f"{prefix}[{percent:5.1f}%] {event.frame}/{event.total} frames, {event.fps:.2f} fps"
                 if event.encoder is not None and event.encoder.bitrate_kbps is not None:
                     text += f", {event.encoder.bitrate_kbps:.2f} kb/s"
-                if event.encoder is not None and event.encoder.eta:
-                    text += f", eta {event.encoder.eta}"
+                if event.eta:
+                    text += f", eta {event.eta}"
                 self.progress(text)
 
     def scheduler_event(self, event: SchedulerEvent) -> None:

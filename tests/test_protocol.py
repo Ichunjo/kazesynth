@@ -16,9 +16,9 @@ from kazesynth_worker.protocol import (
 
 
 def test_event_round_trip() -> None:
-    raw = encode_event(ProgressEvent(type=EventType.PROGRESS, frame=12, total=100, fps=23.5))
+    raw = encode_event(ProgressEvent(type=EventType.PROGRESS, frame=12, total=100))
     event = decode_line(raw.decode("ascii").rstrip("\n"))
-    assert event == {"type": "progress", "frame": 12, "total": 100, "fps": 23.5}
+    assert event == {"type": "progress", "frame": 12, "total": 100}
 
 
 def test_event_is_one_ascii_line() -> None:

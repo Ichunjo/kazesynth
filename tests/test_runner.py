@@ -8,9 +8,19 @@ from pathlib import Path
 
 import pytest
 
-from kazesynth.adapters import OptionValue
-from kazesynth.runner import EncodeRun, EncodeSpec, LogLine, MuxRun, Progress, RunEvent, Status
-from kazesynth_worker.protocol import ExitCode, VideoNodeInfo
+from kazesynth.adapters import ADAPTERS, OptionValue
+from kazesynth.runner import ActiveTime, EncodeRun, EncodeSpec, LogLine, MuxRun, Progress, RunEvent, Status
+from kazesynth_worker.protocol import (
+    PROTOCOL_VERSION,
+    EventType,
+    ExitCode,
+    HelloEvent,
+    OutputFormat,
+    ProgressEvent,
+    StartEvent,
+    VideoNodeInfo,
+    encode_event,
+)
 
 from .helpers import LONG, FakeVideo, Recorder
 
@@ -149,7 +159,7 @@ async def test_pause_resume_stop(vs_python: Path, worker: Path, tmp_path: Path) 
     await run.stop()
     result = await task
     assert result.status is Status.CANCELLED
-    assert result.encoder_exit == 0, "the encoder only saw end-of-file"
+    assert result.encoder_exit != 0, "stop kills the encoder too"
     assert still_at == paused_at, "no frames may be written while paused"
     assert resumed_at > still_at
 
@@ -195,3 +205,61 @@ async def test_missing_python_raises(worker: Path, tmp_path: Path) -> None:
     spec = _spec(tmp_path / "missing" / "python.exe", worker, tmp_path / "o.txt", 10)
     with pytest.raises(FileNotFoundError):
         await EncodeRun(spec, RunRecorder()).run()
+
+
+def test_active_time_leaves_out_pauses() -> None:
+    clock = ActiveTime()
+    clock.pause(0.0)  # a pause before the start only counts from the start
+    clock.start(10.0)
+    clock.resume(12.0)
+    assert clock.seconds(15.0) == 3.0
+
+    clock.pause(15.0)
+    assert clock.seconds(100.0) == 3.0, "time stands still while paused"
+    clock.pause(50.0)  # a second pause changes nothing
+    clock.resume(100.0)
+    assert clock.seconds(101.0) == 4.0
+
+
+def test_eta_follows_the_frames_left() -> None:
+    assert Progress(frame=50, total=100, fps=10.0, encoder=None).eta == "0:00:05"
+    assert Progress(frame=0, total=90000, fps=10.0, encoder=None).eta == "2:30:00"
+    assert Progress(frame=10, total=100, fps=0.0, encoder=None).eta is None, "no speed yet"
+    assert Progress(frame=100, total=100, fps=0.0, encoder=None).eta == "0:00:00"
+
+
+async def test_encoder_progress_counts_the_frames(tmp_path: Path) -> None:
+    """The worker is ahead of x265 by the buffered frames: x265's count is the one shown."""
+    recorder = RunRecorder()
+    spec = EncodeSpec(
+        python=tmp_path / "python",
+        worker=tmp_path / "worker",
+        script=LONG,
+        node=0,
+        adapter=ADAPTERS["x265"],
+        encoder_command=["x265"],
+        expected_frames=100,
+    )
+    run = EncodeRun(spec, recorder)
+
+    async def worker_says(event: HelloEvent | StartEvent | ProgressEvent) -> None:
+        await run._handle_worker_line(encode_event(event).decode("ascii"))
+
+    def frames() -> list[int]:
+        return [e.frame for e in recorder.events if isinstance(e, Progress)]
+
+    await worker_says(HelloEvent(type=EventType.HELLO, protocol=PROTOCOL_VERSION, pid=1))
+    await worker_says(StartEvent(type=EventType.START, node=0, format=OutputFormat.Y4M, total_frames=100))
+    await worker_says(ProgressEvent(type=EventType.PROGRESS, frame=30, total=100))
+    assert frames() == [30], "before x265 reports, the worker's count is all there is"
+
+    run._handle_encoder_line("[10.0%] 10/100 frames, 5.00 fps, 1000.00 kb/s, eta 0:00:18")
+    await worker_says(ProgressEvent(type=EventType.PROGRESS, frame=100, total=100))
+    assert frames() == [30, 10], "once x265 reports, the worker's count is not shown"
+
+    run._handle_encoder_line("[100.0%] 100/100 frames, 5.00 fps, 1200.00 kb/s, eta 0:00:01")
+    last = recorder.events[-1]
+    assert isinstance(last, Progress)
+    assert (last.frame, last.eta) == (100, "0:00:00"), "all frames encoded: nothing left, whatever x265 says"
+    assert last.encoder is not None
+    assert last.encoder.bitrate_kbps == 1200.0

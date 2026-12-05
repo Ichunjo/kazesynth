@@ -165,7 +165,7 @@ def _write(
 
         if now - last_report >= PROGRESS_INTERVAL:
             last_report = now
-            streams.emit(ProgressEvent(type=EventType.PROGRESS, frame=frame, total=total, fps=frame / (now - started)))
+            streams.emit(ProgressEvent(type=EventType.PROGRESS, frame=frame, total=total))
 
     try:
         if isinstance(node, vs.VideoNode):
@@ -188,9 +188,7 @@ def _write(
         os._exit(ExitCode.BROKEN_PIPE)
 
     elapsed = time.perf_counter() - started
-    streams.emit(
-        ProgressEvent(type=EventType.PROGRESS, frame=written, total=total, fps=written / elapsed if elapsed else 0.0)
-    )
+    streams.emit(ProgressEvent(type=EventType.PROGRESS, frame=written, total=total))
     streams.emit(DoneEvent(type=EventType.DONE, frames=written, seconds=elapsed))
 
     return ExitCode.OK

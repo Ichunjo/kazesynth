@@ -16,7 +16,7 @@ from kazesynth.jobfile import load_job_file
 from kazesynth.model import EncoderSettings, JobSpec, OnFailure, State, TaskKind, TrackSpec
 from kazesynth.paths import Paths
 from kazesynth.runner import Progress
-from kazesynth.scheduler import JobChanged, TaskChanged, TaskOutput
+from kazesynth.scheduler import JobChanged, JobPaused, TaskChanged, TaskOutput
 from kazesynth.ui.dialogs import ConfirmDialog
 from kazesynth.ui.screens.jobs import JobDetailScreen, JobsScreen, TaskLog
 from kazesynth.ui.screens.queues import QueuesScreen
@@ -91,7 +91,7 @@ async def test_queues_and_jobs_show_progress_bars(paths: Paths, tmp_path: Path, 
         jobs = app.screen.query_one("#jobs", DataTable)
         app._on_scheduler_event(TaskChanged(encoding, 0, State.RUNNING))
         app._on_scheduler_event(TaskOutput(encoding, 0, Progress(frame=50, total=100, fps=10.0, encoder=None)))
-        expected = "━" * 6 + "─" * 6 + "  50.0% · 50/100 · 10.00 fps"
+        expected = "━" * 6 + "─" * 6 + "  50.0% · 50/100 · 10.00 fps · eta 0:00:05"
         await wait_for(pilot, lambda: str(jobs.get_cell(str(encoding), "progress")) == expected)
 
         # Job detail: a ProgressBar widget that fills the space between the two labels.
@@ -100,9 +100,20 @@ async def test_queues_and_jobs_show_progress_bars(paths: Paths, tmp_path: Path, 
         detail = app.screen
         bar = detail.query_one("#progress-bar", ProgressBar)
         text = detail.query_one("#progress-text", Static)
-        await wait_for(pilot, lambda: bar.percentage == 0.5 and str(text.render()) == " 50.0% · 50/100 · 10.00 fps")
+        await wait_for(
+            pilot, lambda: bar.percentage == 0.5 and str(text.render()) == " 50.0% · 50/100 · 10.00 fps · eta 0:00:05"
+        )
         assert str(detail.query_one("#progress-task", Static).render()) == "Task 0"
         assert bar.size.width > SIZE[0] // 2
+
+        # A pause from another client: the detail view says so and drops the stale speed.
+        # ``_apply`` is where an event from the process that runs jobs enters the client.
+        info = detail.query_one("#info", Static)
+        app.scheduler._apply(JobPaused(encoding, paused=True))
+        await wait_for(pilot, lambda: "·  paused\n" in str(info.render()) and str(text.render()) == " 50.0% · 50/100")
+        app.scheduler._apply(JobPaused(encoding, paused=False))
+        await wait_for(pilot, lambda: str(text.render()) == " 50.0% · 50/100 · 10.00 fps · eta 0:00:05")
+        assert "·  paused\n" not in str(info.render())
 
         # Without a running task, the progress line is hidden.
         app._on_scheduler_event(JobChanged(encoding, State.DONE))

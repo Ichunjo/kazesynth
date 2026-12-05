@@ -15,7 +15,7 @@ import json
 from enum import IntEnum, StrEnum
 from typing import Final, Literal, NotRequired, TypedDict, cast
 
-PROTOCOL_VERSION: Final = 2
+PROTOCOL_VERSION: Final[int] = 3
 EVENT_PREFIX: Final = "@@VSENC "
 EVENT_PREFIX_BYTES: Final = EVENT_PREFIX.encode("ascii")
 
@@ -155,7 +155,6 @@ class ProgressEvent(TypedDict):
     type: Literal[EventType.PROGRESS]
     frame: int
     total: int
-    fps: float
 
 
 class ErrorEvent(TypedDict):

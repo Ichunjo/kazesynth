@@ -10,7 +10,7 @@ from textual.widgets import DataTable, Footer, Header, ProgressBar, Static, Text
 
 from ...model import JobRecord, State
 from ...runner import LogLine, MuxProgress, Progress
-from ...scheduler import JobChanged, TaskChanged, TaskOutput
+from ...scheduler import JobChanged, JobPaused, TaskChanged, TaskOutput
 from ..base import KazeScreen, SchedulerUpdate, progress_bar, selected_row_key, theme_color
 from ..dialogs import ConfirmDialog, save_job_file_dialog
 from .new_job import NewJobScreen
@@ -219,7 +219,8 @@ class JobsScreen(_JobActions):
         return (
             Text(_first_line(reason, 60))
             if live is None
-            else progress_bar(self.app, live.percent / 100, LIST_BAR_WIDTH) + Text(f" {live.text()}")
+            else progress_bar(self.app, live.percent / 100, LIST_BAR_WIDTH)
+            + Text(f" {live.text(paused=self.kaze.scheduler.is_paused(job_id))}")
         )
 
 
@@ -314,7 +315,7 @@ class JobDetailScreen(_JobActions):
                     self.query_one("#log", TaskLog).add_lines([f"[{source}] {text}"])
             case TaskOutput(job_id=self.job_id):
                 self._update_progress()
-            case JobChanged(job_id=self.job_id) | TaskChanged(job_id=self.job_id):
+            case JobChanged(job_id=self.job_id) | TaskChanged(job_id=self.job_id) | JobPaused(job_id=self.job_id):
                 self.refresh_view()
             case _:
                 pass
@@ -326,7 +327,8 @@ class JobDetailScreen(_JobActions):
             return
         self.query_one("#progress-task", Static).update(Text(f"Task {live.index}"))
         self.query_one("#progress-bar", ProgressBar).update(progress=live.percent)
-        self.query_one("#progress-text", Static).update(Text(live.text()))
+        paused = self.kaze.scheduler.is_paused(self.job_id)
+        self.query_one("#progress-text", Static).update(Text(live.text(paused=paused)))
 
     def _show_log(self, index: int) -> None:
         if index == self._log_task:
