@@ -13,17 +13,6 @@ from ..console import STATE_STYLES, err, styled_state
 from ..helpers import Context, Printer, resolve_python, script_args
 
 
-def _encoder_options(items: list[str] | None) -> dict[str, OptionValue]:
-    """Parse `--opt key=value` items. A bare `key` is a flag."""
-    result: dict[str, OptionValue] = {}
-    for item in items or ():
-        key, sep, value = item.partition("=")
-        if not key:
-            raise ValueError(f"--opt expects key or key=value, got {item!r}")
-        result[key] = parse_option_value(value) if sep else True
-    return result
-
-
 async def encode(
     script: Path,
     /,
@@ -99,3 +88,14 @@ async def encode(
         err.print(Text(result.reason, STATE_STYLES[result.status]))
 
     return 0 if result.status is Status.DONE else 1
+
+
+def _encoder_options(items: list[str] | None) -> dict[str, OptionValue]:
+    """Parse `--opt key=value` items. A bare `key` is a flag."""
+    result: dict[str, OptionValue] = {}
+    for item in items or ():
+        key, sep, value = item.partition("=")
+        if not key:
+            raise ValueError(f"--opt expects key or key=value, got {item!r}")
+        result[key] = parse_option_value(value) if sep else True
+    return result
