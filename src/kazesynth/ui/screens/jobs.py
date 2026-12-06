@@ -19,13 +19,7 @@ from .new_job import NewJobScreen
 LOG_TAIL = 1000
 LIST_BAR_WIDTH = 12
 EXTERNAL_REFRESH = 3.0
-
-
-def _first_line(text: str | None, width: int = 80) -> str:
-    if not text:
-        return ""
-    line = text.strip().splitlines()[0] if text.strip() else ""
-    return line if len(line) <= width else line[: width - 1] + "…"
+MOVE_GROUP = Binding.Group(description="Move")
 
 
 class TaskLog(TextArea):
@@ -55,6 +49,14 @@ class _JobActions(KazeScreen):
     def selected_job_id(self) -> int | None:
         raise NotImplementedError
 
+    @override
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        if action in {"pause_job", "resume_job"}:
+            job_id = self.selected_job_id()
+            paused = job_id is not None and self.kaze.scheduler.is_paused(job_id)
+            return paused == (action == "resume_job")
+        return True
+
     async def action_cancel_job(self) -> None:
         job_id = self.selected_job_id()
         if job_id is not None:
@@ -62,13 +64,15 @@ class _JobActions(KazeScreen):
 
     async def action_pause_job(self) -> None:
         job_id = self.selected_job_id()
-        if job_id is None or not self.kaze.scheduler.is_active(job_id):
-            return
-        if self.kaze.scheduler.is_paused(job_id):
-            await self.kaze.call(self.kaze.scheduler.resume_job(job_id))
-        else:
+        if job_id is not None and self.kaze.scheduler.is_active(job_id):
             await self.kaze.call(self.kaze.scheduler.pause_job(job_id))
-        self.refresh_view()
+            self.refresh_view()
+
+    async def action_resume_job(self) -> None:
+        job_id = self.selected_job_id()
+        if job_id is not None:
+            await self.kaze.call(self.kaze.scheduler.resume_job(job_id))
+            self.refresh_view()
 
     async def action_retry_job(self) -> None:
         job_id = self.selected_job_id()
@@ -113,18 +117,19 @@ class _JobActions(KazeScreen):
 
 class JobsScreen(_JobActions):
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "back", "Back"),
+        Binding("escape", "back", "Back", show=False),
         Binding("n", "app.new_job", "New"),
         Binding("c", "cancel_job", "Cancel"),
-        Binding("p", "pause_job", "Pause/Resume"),
+        Binding("p", "pause_job", "Pause"),
+        Binding("p", "resume_job", "Resume"),
         Binding("r", "retry_job", "Retry"),
-        Binding("R", "continue_job", "Continue"),
-        Binding("P", "patch_job", "Patch"),
+        Binding("R", "continue_job", "Continue", show=False),
+        Binding("P", "patch_job", "Patch", show=False),
         Binding("e", "edit_job", "Edit"),
-        Binding("s", "save_job_file", "Save as file"),
+        Binding("s", "save_job_file", "Save"),
         Binding("x", "remove_job", "Remove"),
-        Binding("shift+up", "move_job(-1)", "Move up"),
-        Binding("shift+down", "move_job(1)", "Move down"),
+        Binding("shift+up", "move_job(-1)", "Move up", key_display="⇧↑", group=MOVE_GROUP),
+        Binding("shift+down", "move_job(1)", "Move down", key_display="⇧↓", group=MOVE_GROUP),
     ]
 
     @override
@@ -132,7 +137,7 @@ class JobsScreen(_JobActions):
         yield Header()
         yield Static("Jobs  ·  Enter: details", classes="title")
         yield DataTable(id="jobs", cursor_type="row", zebra_stripes=True)
-        yield Footer()
+        yield Footer(compact=True)
 
     def on_mount(self) -> None:
         table = self.query_one("#jobs", DataTable)
@@ -169,6 +174,10 @@ class JobsScreen(_JobActions):
             )
         if selected is not None and str(selected) in table.rows:
             table.move_cursor(row=table.get_row_index(str(selected)))
+        self.refresh_bindings()
+
+    def on_data_table_row_highlighted(self) -> None:
+        self.refresh_bindings()
 
     def on_scheduler_update(self, message: SchedulerUpdate) -> None:
         event = message.event
@@ -254,9 +263,10 @@ class JobDetailScreen(_JobActions):
     CSS_PATH = "jobs.tcss"
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "back", "Back"),
+        Binding("escape", "back", "Back", show=False),
         Binding("c", "cancel_job", "Cancel"),
-        Binding("p", "pause_job", "Pause/Resume"),
+        Binding("p", "pause_job", "Pause"),
+        Binding("p", "resume_job", "Resume"),
         Binding("r", "retry_job", "Retry"),
         Binding("R", "continue_job", "Continue"),
         Binding("P", "patch_job", "Patch"),
@@ -278,7 +288,7 @@ class JobDetailScreen(_JobActions):
                 yield ProgressBar(total=100, show_percentage=False, show_eta=False, id="progress-bar")
                 yield Static(id="progress-text")
             yield TaskLog(max_lines=LOG_TAIL, id="log")
-        yield Footer()
+        yield Footer(compact=True)
 
     def on_mount(self) -> None:
         table = self.query_one("#tasks", DataTable)
@@ -330,6 +340,7 @@ class JobDetailScreen(_JobActions):
         if 0 <= cursor < table.row_count:
             table.move_cursor(row=cursor)
         self._update_progress()
+        self.refresh_bindings()
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         if event.row_key.value is not None:
@@ -377,3 +388,10 @@ class JobDetailScreen(_JobActions):
                 if queue is not None and queue.paused:
                     lines.append(f"Queue '{queue.name}' is paused; the job starts when it resumes (Queues: p).")
         log.show_lines(lines)
+
+
+def _first_line(text: str | None, width: int = 80) -> str:
+    if not text:
+        return ""
+    line = text.strip().splitlines()[0] if text.strip() else ""
+    return line if len(line) <= width else line[: width - 1] + "…"

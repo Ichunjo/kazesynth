@@ -118,3 +118,12 @@ DataTable {
   height: auto;
   padding: 0 1;
 }
+
+/* One space around the keys of a group in the compact footer.
+   This is for normal groups only: it breaks Binding.Group(compact=True). */
+Footer.-compact FooterKey.-grouped {
+  margin: 0 1 0 0;
+}
+Footer.-compact FooterLabel {
+  margin-right: 1;
+}

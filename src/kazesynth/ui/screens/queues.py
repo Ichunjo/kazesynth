@@ -6,20 +6,22 @@ from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.widgets import DataTable, Footer, Header, Static
 
-from ...model import OnFailure, State
+from ...model import OnFailure, QueueRecord, State
 from ...scheduler import TaskOutput
 from ..base import KazeScreen, SchedulerUpdate, progress_bar, selected_row_key
 from ..dialogs import ConfirmDialog, PromptDialog
 
 BAR_WIDTH = 12
+CONCURRENCY_GROUP = Binding.Group(description="Parallel")
 
 
 class QueuesScreen(KazeScreen):
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "back", "Back"),
-        Binding("p", "toggle_pause", "Pause/Resume"),
-        Binding("plus", "concurrency(1)", "+ Parallel"),
-        Binding("minus", "concurrency(-1)", "- Parallel"),
+        Binding("escape", "back", "Back", show=False),
+        Binding("p", "set_paused(True)", "Pause"),
+        Binding("p", "set_paused(False)", "Resume"),
+        Binding("plus", "concurrency(1)", "Parallel +", group=CONCURRENCY_GROUP),
+        Binding("minus", "concurrency(-1)", "Parallel -", group=CONCURRENCY_GROUP),
         Binding("f", "toggle_failure", "On failure"),
         Binding("n", "new_queue", "New queue"),
         Binding("x", "delete_queue", "Delete"),
@@ -30,7 +32,14 @@ class QueuesScreen(KazeScreen):
         yield Header()
         yield Static("Queues  ·  on failure: stop = pause the queue, continue = run the next job", classes="title")
         yield DataTable(id="queues", cursor_type="row", zebra_stripes=True)
-        yield Footer()
+        yield Footer(compact=True)
+
+    @override
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        if action == "set_paused":
+            queue = self._selected_queue()
+            return (queue is not None and queue.paused) != parameters[0]
+        return True
 
     def on_mount(self) -> None:
         table = self.query_one("#queues", DataTable)
@@ -71,22 +80,23 @@ class QueuesScreen(KazeScreen):
             )
         if selected is not None and selected in table.rows:
             table.move_cursor(row=table.get_row_index(selected))
+        self.refresh_bindings()
 
-    async def action_toggle_pause(self) -> None:
-        name = self._selected()
-        queue = self.kaze.store.get_queue(name) if name else None
+    def on_data_table_row_highlighted(self) -> None:
+        self.refresh_bindings()
+
+    async def action_set_paused(self, paused: bool) -> None:
+        queue = self._selected_queue()
         if queue is not None:
-            await self.kaze.call(self.kaze.scheduler.set_queue_paused(queue.name, paused=not queue.paused))
+            await self.kaze.call(self.kaze.scheduler.set_queue_paused(queue.name, paused=paused))
 
     async def action_concurrency(self, step: int) -> None:
-        name = self._selected()
-        queue = self.kaze.store.get_queue(name) if name else None
+        queue = self._selected_queue()
         if queue is not None and queue.concurrency + step >= 1:
             await self.kaze.call(self.kaze.scheduler.update_queue(queue.name, concurrency=queue.concurrency + step))
 
     async def action_toggle_failure(self) -> None:
-        name = self._selected()
-        queue = self.kaze.store.get_queue(name) if name else None
+        queue = self._selected_queue()
         if queue is not None:
             other = OnFailure.CONTINUE if queue.on_failure is OnFailure.STOP else OnFailure.STOP
             await self.kaze.call(self.kaze.scheduler.update_queue(queue.name, on_failure=other))
@@ -123,3 +133,7 @@ class QueuesScreen(KazeScreen):
 
     def _selected(self) -> str | None:
         return selected_row_key(self.query_one("#queues", DataTable))
+
+    def _selected_queue(self) -> QueueRecord | None:
+        name = self._selected()
+        return self.kaze.store.get_queue(name) if name else None

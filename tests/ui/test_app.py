@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from textual.command import CommandList, CommandPalette
 from textual.pilot import Pilot
-from textual.widgets import OptionList
+from textual.widgets import HelpPanel, OptionList
 
 from kazesynth.config import Settings
 from kazesynth.model import EncoderSettings, JobSpec, OnFailure, State, TrackSpec
@@ -60,6 +60,19 @@ async def test_menu_and_slash_commands(paths: Paths, worker: Path) -> None:
             await header_ready(pilot, app)
         # Opening a section from another section does not stack screens.
         assert [type(s).__name__ for s in app.screen_stack[1:]] == ["MainMenu", "SettingsScreen"]
+
+
+async def test_question_mark_toggles_the_key_panel(paths: Paths, worker: Path) -> None:
+    app = make_app(paths, worker)
+
+    async with app.run_test(size=SIZE) as pilot:
+        app.action_show_jobs()
+        await wait_for(pilot, lambda: isinstance(app.screen, JobsScreen))
+        await header_ready(pilot, app)
+        await pilot.press("question_mark")
+        await wait_for(pilot, lambda: bool(app.screen.query(HelpPanel)))
+        await pilot.press("question_mark")
+        await wait_for(pilot, lambda: not app.screen.query(HelpPanel))
 
 
 async def test_quit_with_a_running_job_saves_why_it_stopped(

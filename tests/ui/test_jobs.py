@@ -23,7 +23,7 @@ from kazesynth.ui.screens.jobs import JobDetailScreen, JobsScreen, TaskLog
 from kazesynth.ui.screens.queues import QueuesScreen
 
 from ..helpers import FAKES, LONG, PATTERNS
-from .helpers import SIZE, connected, make_app, notifications, wait_for
+from .helpers import SIZE, connected, footer_keys, make_app, notifications, wait_for
 
 
 async def test_delete_queue(paths: Paths, tmp_path: Path, worker: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -63,6 +63,36 @@ async def test_delete_queue(paths: Paths, tmp_path: Path, worker: Path, monkeypa
         assert app.store.get_queue("night") is not None
 
 
+async def test_queue_pause_key_follows_the_selected_queue(paths: Paths, worker: Path) -> None:
+    app = make_app(paths, worker)
+    app.store.ensure_queue("night", on_failure=OnFailure.STOP)
+    app.store.update_queue("night", paused=True)
+
+    def night_paused() -> bool:
+        queue = app.store.get_queue("night")
+        return queue is not None and queue.paused
+
+    async with app.run_test(size=SIZE) as pilot:
+        app.action_show_queues()
+        await wait_for(pilot, lambda: isinstance(app.screen, QueuesScreen) and bool(app.screen.query("#queues")))
+        table = app.screen.query_one("#queues", DataTable)
+        await wait_for(pilot, lambda: table.row_count == 2)
+
+        # One `p` key that says what it does, and the parallel keys as one group.
+        table.move_cursor(row=table.get_row_index("night"))
+        others = ["+", "-", "Parallel", "f On failure", "n New queue", "x Delete", "? Keys"]
+        await wait_for(pilot, lambda: footer_keys(app) == ["p Resume", *others])
+        table.move_cursor(row=table.get_row_index("default"))
+        await wait_for(pilot, lambda: footer_keys(app) == ["p Pause", *others])
+        table.move_cursor(row=table.get_row_index("night"))
+        await wait_for(pilot, lambda: "p Resume" in footer_keys(app))
+
+        await pilot.press("p")
+        await wait_for(pilot, lambda: not night_paused() and "p Pause" in footer_keys(app))
+        await pilot.press("p")
+        await wait_for(pilot, lambda: night_paused() and "p Resume" in footer_keys(app))
+
+
 async def test_queues_and_jobs_show_progress_bars(paths: Paths, tmp_path: Path, worker: Path) -> None:
     app = make_app(paths, worker)
     app.store.ensure_queue("night", on_failure=OnFailure.STOP)
@@ -90,6 +120,9 @@ async def test_queues_and_jobs_show_progress_bars(paths: Paths, tmp_path: Path, 
         app.action_show_jobs()
         await wait_for(pilot, lambda: isinstance(app.screen, JobsScreen) and bool(app.screen.query("#jobs")))
         jobs = app.screen.query_one("#jobs", DataTable)
+        # The footer is one row: rare keys are hidden (`?` lists them), and the move keys are one group.
+        expected_keys = ["n New", "c Cancel", "p Pause", "r Retry", "e Edit", "s Save", "x Remove", "⇧↑", "⇧↓", "Move"]
+        await wait_for(pilot, lambda: footer_keys(app) == [*expected_keys, "? Keys"])
         app._on_scheduler_event(TaskChanged(encoding, 0, State.RUNNING))
         app._on_scheduler_event(TaskOutput(encoding, 0, Progress(frame=50, total=100, fps=10.0, encoder=None)))
         expected = "━" * 6 + "─" * 6 + "  50.0% · 50/100 · 10.00 fps · eta 0:00:05"
@@ -113,11 +146,15 @@ async def test_queues_and_jobs_show_progress_bars(paths: Paths, tmp_path: Path, 
 
         # A pause from another client: the detail view says so and drops the stale speed.
         # ``_apply`` is where an event from the process that runs jobs enters the client.
+        # The `p` key says what it does: Pause or Resume.
         info = detail.query_one("#info", Static)
+        await wait_for(pilot, lambda: "p Pause" in footer_keys(app))
         app.scheduler._apply(JobPaused(encoding, paused=True))
         await wait_for(pilot, lambda: "·  paused\n" in str(info.render()) and str(text.render()) == " 50.0% · 50/100")
+        await wait_for(pilot, lambda: "p Resume" in footer_keys(app) and "p Pause" not in footer_keys(app))
         app.scheduler._apply(JobPaused(encoding, paused=False))
         await wait_for(pilot, lambda: str(text.render()) == " 50.0% · 50/100 · 10.00 fps · eta 0:00:05")
+        await wait_for(pilot, lambda: "p Pause" in footer_keys(app))
         assert "·  paused\n" not in str(info.render())
 
         # Without a running task, the progress line is hidden.

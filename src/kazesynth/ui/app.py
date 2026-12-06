@@ -6,6 +6,7 @@ from textual.app import App
 from textual.binding import Binding
 from textual.screen import Screen
 from textual.suggester import SuggestFromList
+from textual.widgets import HelpPanel
 
 from ..adapters import ADAPTERS, Adapter
 from ..client import DaemonStarter, RemoteScheduler, start_daemon
@@ -35,9 +36,12 @@ class KazeApp(App[None]):
 
     CSS_PATH = "app.tcss"
 
-    COMMANDS: ClassVar = App.COMMANDS | {SlashCommands}
+    COMMANDS = App.COMMANDS | {SlashCommands}
 
-    BINDINGS: ClassVar = [Binding("slash", "command_palette", "Commands", show=True, priority=False)]
+    BINDINGS: ClassVar = [
+        Binding("slash", "command_palette", "Commands", show=False, priority=False),
+        Binding("question_mark", "toggle_keys", "Keys", priority=False),
+    ]
 
     DEFAULT_THEME: ClassVar[str] = "catppuccin-frappe"
     """Used when settings.toml has no (valid) ``theme``. A Textual built-in theme name."""
@@ -167,6 +171,12 @@ class KazeApp(App[None]):
 
         prompt = PromptDialog("Job file to add (TOML)", suggester=PathSuggester(frozenset({".toml"})))
         self.push_screen(prompt, load)
+
+    def action_toggle_keys(self) -> None:
+        if self.screen.query(HelpPanel):
+            self.action_hide_help_panel()
+        else:
+            self.action_show_help_panel()
 
     @override
     async def action_quit(self) -> None:

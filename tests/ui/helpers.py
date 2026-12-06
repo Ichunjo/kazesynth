@@ -101,3 +101,8 @@ async def header_ready(pilot: Pilot[None], app: KazeApp) -> None:
     app.call_next(done.add, "app")
     app.screen.call_next(done.add, "screen")
     await wait_for(pilot, lambda: len(done) == 2)
+
+
+def footer_keys(app: KazeApp) -> list[str]:
+    """The keys in the footer of the top screen, as shown: ``["n New", "c Cancel", ...]``."""
+    return [str(key.render()).strip() for key in app.screen.query("Footer FooterKey, Footer FooterLabel")]
