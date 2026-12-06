@@ -109,9 +109,9 @@ class BatchScreen(KazeScreen):
             self.notify("No job to add.", severity="warning")
             return
 
-        missing = sorted(
-            {name for spec in specs for name in missing_tools(spec, self.kaze.settings, self.kaze.adapters)}
-        )
+        missing = sorted({
+            name for spec in specs for name in missing_tools(spec, self.kaze.settings, self.kaze.adapters)
+        })
         if missing:
             question = (
                 "These tools were not found:\n"
