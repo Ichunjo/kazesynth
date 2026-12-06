@@ -150,7 +150,7 @@ class NewJobScreen(KazeScreen):
                 yield Input(placeholder="Path to python.exe", suggester=PathSuggester(), id="python-other")
                 yield Button("Next", variant="primary", id="python-next")
             with VerticalScroll(id="step-nodes", classes="form"):
-                yield Label("3/4  Outputs: Space = use/skip, e = encoder, l = language, Enter = next")
+                yield Label("3/4  Outputs:")
                 yield Static(id="nodes-status")
                 yield LoadingIndicator(id="probing")
                 yield DataTable(id="nodes", cursor_type="row", zebra_stripes=True)
@@ -172,7 +172,7 @@ class NewJobScreen(KazeScreen):
                 yield Input(id="attachments")
                 yield Label("Other mkvmerge options for the whole MKV, e.g. --no-date")
                 yield Input(id="mux-args")
-                yield Label("Other files to mux as they are: a = add, Enter = change, Delete = remove")
+                yield Label("Other files to mux as they are:")
                 yield DataTable(id="extras", cursor_type="row", zebra_stripes=True)
                 yield Label("Queue")
                 yield Select([(name, name) for name in queues], value=queue, allow_blank=False, id="queue")

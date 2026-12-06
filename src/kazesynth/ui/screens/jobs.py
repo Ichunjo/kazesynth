@@ -119,9 +119,9 @@ class JobsScreen(_JobActions):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "back", "Back", show=False),
         Binding("n", "app.new_job", "New"),
-        Binding("c", "cancel_job", "Cancel"),
         Binding("p", "pause_job", "Pause"),
         Binding("p", "resume_job", "Resume"),
+        Binding("c", "cancel_job", "Cancel"),
         Binding("r", "retry_job", "Retry"),
         Binding("R", "continue_job", "Continue", show=False),
         Binding("P", "patch_job", "Patch", show=False),

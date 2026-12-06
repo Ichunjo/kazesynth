@@ -18,12 +18,12 @@ CONCURRENCY_GROUP = Binding.Group(description="Parallel")
 class QueuesScreen(KazeScreen):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "back", "Back", show=False),
+        Binding("n", "new_queue", "New queue"),
         Binding("p", "set_paused(True)", "Pause"),
         Binding("p", "set_paused(False)", "Resume"),
         Binding("plus", "concurrency(1)", "Parallel +", group=CONCURRENCY_GROUP),
         Binding("minus", "concurrency(-1)", "Parallel -", group=CONCURRENCY_GROUP),
         Binding("f", "toggle_failure", "On failure"),
-        Binding("n", "new_queue", "New queue"),
         Binding("x", "delete_queue", "Delete"),
     ]
 
