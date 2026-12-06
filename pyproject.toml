@@ -42,6 +42,10 @@ dependencies = [
 ]
 dynamic = ["version"]
 
+[project.urls]
+Documentation = "https://ichunjo.github.io/kazesynth/"
+Repository = "https://github.com/Ichunjo/kazesynth"
+
 [project.scripts]
 kaze = "kazesynth.cli:main"
 
@@ -54,6 +58,7 @@ dev = [
     "vapoursynth>=82",
     "vsstubs>=3.0.1",
 ]
+docs = ["zensical==0.1.5"]
 
 [tool.uv]
 cache-keys = [

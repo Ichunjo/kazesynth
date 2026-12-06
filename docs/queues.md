@@ -1,0 +1,71 @@
+# Queues and the background process
+
+## Queues
+
+Every job waits in a queue.
+A queue runs its jobs in order, and you decide how many of them it runs at the same time.
+
+Most people only need the default queue, but separate queues are useful when you want different rules for different work, e.g.
+a `night` queue that runs two encodes at once, or a queue for one show that you can pause on its own.
+
+A queue is created the first time you add a job to it,
+or with `kaze queue NAME`.
+The queue named `default` always exists and cannot be deleted.
+Other queues can be deleted once they have no jobs.
+
+Each queue has three settings,
+which you can change in the Queues screen of the TUI (`/queues`) or with `kaze queue`.
+
+| Setting     | Meaning                                                            | New queues        |
+| ----------- | ------------------------------------------------------------------ | ----------------- |
+| Concurrency | How many jobs of this queue run at the same time                   | 1                 |
+| On failure  | What happens after a job fails, `stop` or `continue`               | from the settings |
+| Paused      | A paused queue starts no new jobs                                  | not paused        |
+
+With `on_failure = "stop"`, a failed job pauses its queue.
+The jobs after it wait, so you can look at the problem before the next job runs into the same one.
+When you are ready, you resume the queue.
+With `continue`, the queue moves on to the next job. A job that you cancel never pauses its queue.
+
+On top of the queues, the `max_parallel_jobs` [setting](configuration/settings.md) limits the number of jobs that run at the same time over all queues.
+It is useful when several queues share one machine. The default, 0, means no limit.
+
+Pausing a queue and pausing a job are different things.
+A paused queue lets its running jobs finish and starts no new ones.
+A paused job (`p` in the TUI) stops sending frames to the encoder, which simply waits,
+and goes on where it left off when you resume it.
+
+## The process that runs jobs
+
+At any moment, a single Kazé process runs the jobs.
+The TUI and the CLI do not run jobs themselves.
+They talk to that process.
+This is why you can close the TUI while a job encodes, open it again an hour later, and find the job still running.
+
+This process can start in three ways:
+
+- **The TUI** starts it in the background when it opens, if it is not already running.
+    When you quit while jobs are running, the TUI asks whether to keep them running in the background or stop them.
+- **`kaze run --background`** starts it in the background too, adds the jobs you gave, and returns right away.
+- **`kaze run`** runs the jobs in your terminal.
+    It is the same work, but it ends when nothing more can run, or when you press ++ctrl+c++.
+
+A background process exits by itself once no job is left to run and no TUI is connected to it.
+Since only one process can run jobs, a second `kaze run` while another one is active stops with an error;
+the TUI, `kaze add` or `kaze batch` can add jobs to the running one instead.
+
+`kaze jobs` tells you whether a process is running and where.
+`kaze stop` stops it.
+Its running jobs are cancelled,
+and its pending jobs wait for the next start.
+
+The background process writes its own errors to `daemon.log`,
+in the logs folder (see [Where Kazé looks](configuration/where-kaze-looks.md#kazes-own-files)).
+If the TUI reports that the background process failed to start, this file says why.
+
+## When Kazé stops unexpectedly
+
+If the process that runs jobs ends while a job is running,
+for example after a crash or a power cut, the job is not lost.
+The next time a process starts, it makes such jobs pending again, with the reason "Resumed: Kazé stopped unexpectedly while the job was running".
+Tasks that were already done stay done, so the job starts again at the task that was interrupted.

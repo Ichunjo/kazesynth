@@ -50,8 +50,8 @@ Kazé gives each arg to the script as a variable, like `vspipe --arg episode=01`
 Give the values yourself:
 
 ```bash
-kaze add show ep=01..12         # Show S2 - 01 to Show S2 - 12
-kaze add show ep=01..03,07,SP   # ranges and single values can mix
+kaze batch show ep=01..12         # Show S2 - 01 to Show S2 - 12
+kaze batch show ep=01..03,07,SP   # ranges and single values can mix
 kaze run
 ```
 

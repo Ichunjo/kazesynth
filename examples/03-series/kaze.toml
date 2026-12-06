@@ -12,7 +12,7 @@ tool = "flac"
 options = { compression-level = 8 }
 
 # A job template: a job file with {placeholders}.
-# kaze add show ep=01..03 makes three jobs: ep=01, ep=02 and ep=03.
+# kaze batch show ep=01..03 makes three jobs: ep=01, ep=02 and ep=03.
 [jobs.show]
 name = "Show - {ep}"
 script = "ep{ep}.py" # Matches ep01.py, ep02.py and ep03.py, but not common.py.

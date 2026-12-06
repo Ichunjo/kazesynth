@@ -31,9 +31,9 @@ So run them from this folder or from a subfolder.
 
 ```bash
 cd examples/03-series
-kaze add show ep=01..03     # Show - 01, Show - 02, Show - 03
-kaze add show ep=02         # only episode 02
-kaze add show               # find ep from the files that match ep{ep}.py
+kaze batch show ep=01..03   # Show - 01, Show - 02, Show - 03
+kaze batch show ep=02       # only episode 02
+kaze batch show             # find ep from the files that match ep{ep}.py
 kaze run                    # run the queue
 ```
 

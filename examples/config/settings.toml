@@ -1,5 +1,5 @@
 # Kazé settings. Copy this file to <config>/settings.toml.
-# The main README says where <config> is on your system.
+# The documentation says where <config> is: https://ichunjo.github.io/kazesynth/configuration/settings/
 # Every key is optional. When you save settings in the TUI, Kazé rewrites this file without the comments.
 
 theme = "catppuccin-frappe"                  # A Textual theme for the TUI.

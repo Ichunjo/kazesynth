@@ -21,7 +21,7 @@ preset = "opus"
 options = { bitrate = 160 }
 
 # One script for every episode: the episode comes in through args, not through the file name.
-# So Kazé cannot find the values from files. Give them: kaze add show ep=01..12
+# So Kazé cannot find the values from files. Give them: kaze batch show ep=01..12
 [tool.kaze.jobs.show]
 name = "Show S2 - {ep}"
 script = "main.py"

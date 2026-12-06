@@ -17,7 +17,7 @@ The encoder options come from global presets.
 ## Before you start
 
 Copy the presets of [config/presets](../config/presets) to `<config>/presets`.
-The main README says where `<config>` is.
+[Settings](https://ichunjo.github.io/kazesynth/configuration/settings/#where-the-settings-live) in the documentation says where `<config>` is.
 You can also make presets in the TUI, with `/presets`.
 
 ## Presets
