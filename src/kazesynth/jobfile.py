@@ -15,6 +15,11 @@ from .config import ENCODER_KEYS, ConfigError, ProjectConfig, Table, check_writa
 from .model import EncoderSettings, ExtraInput, JobSpec, MuxSpec, NodeRef, TrackSpec
 
 _META_KEYS = {"language", "name", "default", "forced"}
+# The keys of each table of a job file. TEMPLATE and config.PROJECT_TEMPLATE list them all.
+JOB_KEYS = {"name", "script", "python", "args", "track", "mux"}
+TRACK_KEYS = {"node", "preset", "output", *ENCODER_KEYS, *_META_KEYS}
+MUX_KEYS = {"output", "title", "keep_intermediates", "chapters", "attachments", "extra_args", "input"}
+MUX_INPUT_KEYS = {"path", "track", "args", *_META_KEYS}
 TEMPLATE = """\
 # Kazé job file. Lines that start with "#" are comments.
 # Relative paths start at the folder of this file.
@@ -28,6 +33,7 @@ script = "script.vpy"                  # The VapourSynth script.
 # episode = "01"
 
 # One [[track]] for each script output to encode.
+# "first" and "last" are the lowest and highest output of the kind the tool needs (video or audio).
 [[track]]
 node = 0                               # The output index, as in set_output(), or "first" or "last".
 tool = "x265"                          # x264, x265, flac, opusenc or qaac.
@@ -35,16 +41,18 @@ tool = "x265"                          # x264, x265, flac, opusenc or qaac.
 # options = { crf = 16 }               # Encoder options.
 # extra_args = []                      # Encoder arguments, passed unchanged.
 # output = "episode.hevc"              # Default: <job file name>_<node>.<ext>.
-# language = "jpn"                     # Mux properties: language, name, default, forced.
-# "first" and "last" are the lowest and highest output of the kind the tool needs (video or audio).
+# language = "jpn"                     # Mux properties of the track.
+# name = "Japanese"
+# default = true
+# forced = false
 # A binary without a folder, like "x265-mod", is found in PATH.
-# A track can use a saved preset instead of tool: write preset = "<name>".
+
+# A track can use a saved preset instead of tool and binary.
 # options then replace the same preset options, and extra_args come after the preset arguments.
 # Presets come from the presets folder, and from a kaze.toml or a pyproject.toml [tool.kaze] in this folder or a parent.
-
 # [[track]]
 # node = 1
-# tool = "flac"
+# preset = "flac"                      # <config>/presets/flac.toml, or a project preset.
 
 # Mux the tracks into one MKV file with mkvmerge.
 # [mux]
@@ -58,8 +66,11 @@ tool = "x265"                          # x264, x265, flac, opusenc or qaac.
 # Files muxed as they are, for example subtitles.
 # [[mux.input]]
 # path = "episode.ass"
-# track = 0
-# language = "eng"
+# track = 0                            # The track ID in this file that gets the properties below.
+# language = "eng"                     # Mux properties of the track.
+# name = "English"
+# default = true
+# forced = false
 # args = []                            # mkvmerge options for this file.
 """
 
@@ -72,13 +83,13 @@ def parse_job(
     presets: Mapping[str, EncoderSettings],
     adapters: Mapping[str, Adapter],
 ) -> JobSpec:
-    table.check_keys({"name", "script", "python", "args", "track", "mux"})
+    table.check_keys(JOB_KEYS)
     name = table.string_or_none("name") or default_name
     python = table.string_or_none("python")
 
     tracks: list[TrackSpec] = []
     for track in table.tables("track"):
-        track.check_keys({"node", "preset", "output", *ENCODER_KEYS, *_META_KEYS})
+        track.check_keys(TRACK_KEYS)
         node = _node(track)
         encoder = resolve_encoder(track, presets, base_dir)
         adapter = adapters.get(encoder.tool)
@@ -94,13 +105,11 @@ def parse_job(
     mux: MuxSpec | None = None
     if table.has("mux"):
         mux_table = table.table("mux")
-        mux_table.check_keys(
-            {"output", "title", "keep_intermediates", "chapters", "attachments", "extra_args", "input"}
-        )
+        mux_table.check_keys(MUX_KEYS)
 
         inputs: list[ExtraInput] = []
         for item in mux_table.tables("input"):
-            item.check_keys({"path", "track", "args", *_META_KEYS})
+            item.check_keys(MUX_INPUT_KEYS)
             inputs.append(
                 ExtraInput(
                     path=_path(base_dir, item.string("path")),

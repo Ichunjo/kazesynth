@@ -9,6 +9,7 @@ def add(items: list[str], /, *, queue: str | None = None) -> int:
     `kaze template FILE` writes a job file with comments to start from.
     `kaze export` writes a queued job as a job file.
     Job templates are in the `[jobs]` table of the kaze.toml or pyproject.toml of the current folder.
+    `kaze template kaze.toml` writes a project file with comments.
 
     ```
     kaze add ep01.toml ep02.toml --queue night

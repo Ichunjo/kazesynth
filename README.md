@@ -36,6 +36,7 @@ kaze
 ## Job files and CLI
 
 `kaze template ep01.toml` writes a job file with comments that list every field.
+`kaze template kaze.toml` writes a project file with comments that list every field of presets and job templates (see [Job templates](#job-templates)).
 See [01-single-job](https://github.com/Ichunjo/kazesynth/tree/master/examples/01-single-job) and [02-movie](https://github.com/Ichunjo/kazesynth/tree/master/examples/02-movie) for full projects.
 
 ### Example
@@ -67,10 +68,11 @@ kaze add ep02.toml --queue night
 kaze jobs
 kaze cancel 3
 kaze retry 3                # done tasks are skipped
+kaze continue 3             # like retry, but keeps the video already encoded
 kaze stop                   # stop the process that runs jobs
 ```
 
-`kaze --help` lists all the commands. Only one Kazé process runs jobs at a time, and the TUI and the other commands talk to it.
+`kaze --help` lists all the commands.
 
 In the TUI, `/import` adds a job file. It asks for the file, then for the queue, like `kaze add FILE --queue NAME`.
 
@@ -88,7 +90,10 @@ To keep all Kazé files in one folder, set `KAZE_HOME`. Then `<config>` is `$KAZ
 ## Job templates
 
 A project file can also have job templates, so you do not write one job file for each episode.
-A job template is a job file in a `[jobs.<name>]` table, with `{name}` placeholders in its strings:
+A job template is a job file in a `[jobs.<name>]` table, with `{name}` placeholders in its strings.
+`kaze template kaze.toml` writes a project file with comments to start from.
+
+### Example
 
 ```toml
 # kaze.toml

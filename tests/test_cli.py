@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from kazesynth.adapters import ADAPTERS
 from kazesynth.cli import main
-from kazesynth.jobfile import TEMPLATE, load_job_file
+from kazesynth.config import PRESET_KEYS, PROJECT_TEMPLATE, ProjectConfig
+from kazesynth.jobfile import JOB_KEYS, MUX_INPUT_KEYS, MUX_KEYS, TEMPLATE, TRACK_KEYS, load_job_file
+from kazesynth.jobtemplate import expand, template_queue
 from kazesynth.model import EncoderSettings, JobSpec, OnFailure, State, TaskKind, TrackSpec
 from kazesynth.paths import default_paths
 from kazesynth.store import Store
@@ -45,17 +49,84 @@ def test_template(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["template", str(target), "--force"]) == 0
 
 
-def test_template_settings_load_when_uncommented(tmp_path: Path) -> None:
+def _uncomment(text: str) -> str:
     # Commented settings start with "# key =" or "# [". Explanations are sentences.
-    lines = [re.sub(r"^# (?=[a-z_]+ = |\[)", "", line) for line in TEMPLATE.splitlines()]
+    return "\n".join(re.sub(r"^# (?=[a-z_]+ = |\[)", "", line) for line in text.splitlines())
+
+
+def test_template_settings_load_when_uncommented(tmp_path: Path) -> None:
     target = tmp_path / "job.toml"
-    target.write_text("\n".join(lines), encoding="utf-8")
-    spec = load_job_file(target, {}, ADAPTERS)
+    target.write_text(_uncomment(TEMPLATE), encoding="utf-8")
+    spec = load_job_file(target, {"flac": EncoderSettings("flac")}, ADAPTERS)
     assert spec.name == "Episode 01"
     assert spec.script_args == {"episode": "01"}
     assert [track.encoder.tool for track in spec.tracks] == ["x265", "flac"]
     assert spec.mux is not None
     assert len(spec.mux.extra_inputs) == 1
+
+
+def _project(folder: Path, global_presets: dict[str, EncoderSettings]) -> ProjectConfig:
+    project = ProjectConfig.find(folder, global_presets)
+    assert project is not None
+    assert project.path == (folder / "kaze.toml").resolve()
+    return project
+
+
+def test_project_template(tmp_path: Path) -> None:
+    assert main(["template", str(tmp_path / "kaze.toml")]) == 0
+    for name in ("ep01.vpy", "ep02.vpy"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+
+    project = _project(tmp_path, {})
+    assert set(project.presets) == {"x265-show"}
+    specs = expand(project, "show", {}, {}, ADAPTERS)  # the values come from the script files
+    assert [spec.name for spec in specs] == ["show_01", "show_02"]
+    assert specs[0].script == (tmp_path / "ep01.vpy").resolve()
+    assert [track.encoder.tool for track in specs[0].tracks] == ["x265"]
+
+
+def test_project_template_settings_load_when_uncommented(tmp_path: Path) -> None:
+    (tmp_path / "kaze.toml").write_text(_uncomment(PROJECT_TEMPLATE), encoding="utf-8")
+    project = _project(tmp_path, {"x265-slow": EncoderSettings("x265", options={"preset": "slow"})})
+    assert project.bases == {"x265-slow": "x265-slow"}
+    assert template_queue(project.jobs["show"]) == "show"
+
+    [spec] = expand(project, "show", {"ep": ["01"]}, {}, ADAPTERS)
+    assert spec.name == "Show - 01"
+    assert spec.script_args == {"episode": "01"}
+    assert [track.encoder.tool for track in spec.tracks] == ["x265", "flac"]
+    assert spec.mux is not None
+    assert spec.mux.output == (tmp_path / "out" / "Show - 01.mkv").resolve()
+    assert len(spec.mux.extra_inputs) == 1
+
+
+def _keys(tables: list[dict[str, Any]]) -> set[str]:
+    return {key for table in tables for key in table}
+
+
+def _assert_every_job_field(job: dict[str, Any], extra: set[str]) -> None:
+    assert set(job) == JOB_KEYS | extra
+    assert _keys(job["track"]) == TRACK_KEYS
+    assert set(job["mux"]) == MUX_KEYS
+    assert _keys(job["mux"]["input"]) == MUX_INPUT_KEYS
+
+
+def test_templates_list_every_field() -> None:
+    # A new field must go in both templates.
+    _assert_every_job_field(tomllib.loads(_uncomment(TEMPLATE)), set())
+
+    project = tomllib.loads(_uncomment(PROJECT_TEMPLATE))
+    assert set(project) == {"presets", "jobs"}
+    assert _keys(list(project["presets"].values())) == PRESET_KEYS
+    _assert_every_job_field(project["jobs"]["show"], {"queue"})
+
+
+def test_template_refuses_pyproject(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    target = tmp_path / "pyproject.toml"
+    target.write_text("[project]\n", encoding="utf-8")
+    assert main(["template", str(target), "--force"]) == 1
+    assert "copy its tables under [tool.kaze]" in capsys.readouterr().err
+    assert target.read_text(encoding="utf-8") == "[project]\n", "the user's pyproject.toml is kept"
 
 
 def test_queue_delete(capsys: pytest.CaptureFixture[str]) -> None:

@@ -288,6 +288,78 @@ def load_presets(directory: Path) -> dict[str, EncoderSettings]:
 
 PROJECT_FILE = "kaze.toml"
 PYPROJECT_FILE = "pyproject.toml"
+PRESET_KEYS = {"preset", *ENCODER_KEYS}
+"""The keys of a project preset. ``PROJECT_TEMPLATE`` must list them all."""
+PROJECT_TEMPLATE = """\
+# Kazé project file. Lines that start with "#" are comments.
+# Kazé uses it for the job files and commands in this folder and in its subfolders.
+# Relative paths start at the folder of this file.
+# Edit this file to change a preset or a job template. The TUI cannot change them.
+# In a pyproject.toml, write the same tables under [tool.kaze], like [tool.kaze.presets.x265-show].
+
+# Project presets. They win over global presets with the same name.
+# A preset has the encoder keys of a job file track.
+[presets.x265-show]
+tool = "x265"                          # x264, x265, flac, opusenc or qaac.
+options = { preset = "slower", crf = 15 }
+# binary = "tools/x265.exe"            # Default: [tools] in the settings, then PATH.
+# extra_args = []                      # Encoder arguments, passed unchanged.
+
+# A preset can build on a global preset, from <config>/presets.
+# options then replace the same options, and extra_args come after the global arguments.
+# The base must be a global preset, not another project preset.
+# [presets.x265-slow]
+# preset = "x265-slow"
+# options = { crf = 20 }
+
+# A job template: a job file with {placeholders} in its strings, and an optional queue.
+# "kaze add show ep=01..12" makes 12 jobs.
+# Without values, Kazé finds them from the files that match script.
+[jobs.show]
+# name = "Show - {ep}"                 # Default: the template name and the values, like show_01.
+script = "ep{ep}.vpy"                  # Matches ep01.vpy and ep02.vpy.
+# python = ".venv/Scripts/python.exe"  # Default: a venv next to the script.
+# queue = "show"                       # Default: the default queue. "kaze add --queue" wins.
+# args = { episode = "{ep}" }          # For one script that gets the episode as an argument.
+
+# One [[jobs.show.track]] for each script output to encode.
+# "first" and "last" are the lowest and highest output of the kind the tool needs (video or audio).
+[[jobs.show.track]]
+node = "last"                          # The output index, as in set_output(), or "first" or "last".
+preset = "x265-show"                   # A preset, or tool and binary as in the next track.
+# options = { crf = 14 }               # Replace the same preset options.
+# extra_args = []                      # Come after the preset arguments.
+# output = "ep{ep}.hevc"               # Default: <template name>_<values>_<node>.<ext>.
+# language = "jpn"                     # Mux properties of the track.
+# name = "Japanese"
+# default = true
+# forced = false
+
+# [[jobs.show.track]]
+# node = "last"
+# tool = "flac"                        # x264, x265, flac, opusenc or qaac.
+# binary = "tools/flac.exe"            # Default: [tools] in the settings, then PATH.
+
+# Mux the tracks into one MKV file with mkvmerge.
+# [jobs.show.mux]
+# output = "out/Show - {ep}.mkv"       # Kazé makes the out folder.
+# title = "Show - Episode {ep}"
+# keep_intermediates = false           # Delete the encoded track files after the mux.
+# chapters = "chapters/ep{ep}.xml"     # A chapter file (XML or OGM text).
+# attachments = ["fonts/*"]            # Files to attach. * and ? work in the file name.
+# extra_args = []                      # mkvmerge arguments, passed unchanged.
+
+# Files muxed as they are, for example subtitles.
+# [[jobs.show.mux.input]]
+# path = "subs/ep{ep}.ass"
+# track = 0                            # The track ID in this file that gets the properties below.
+# language = "eng"                     # Mux properties of the track.
+# name = "English"
+# default = true
+# forced = false
+# args = []                            # mkvmerge options for this file.
+"""
+"""``kaze template kaze.toml`` writes it. Only the commented lines need a global preset."""
 
 
 class ProjectConfig(NamedTuple):
@@ -348,7 +420,7 @@ class ProjectConfig(NamedTuple):
         bases: dict[str, str] = {}
         for name in presets_table.names():
             preset = presets_table.table(name)
-            preset.check_keys({"preset", *ENCODER_KEYS})
+            preset.check_keys(PRESET_KEYS)
             base = preset.string_or_none("preset")
             if base is not None:
                 # Only global presets: no chains, and no loops.
