@@ -27,7 +27,7 @@ def _spans(pieces: tuple[Piece, ...]) -> list[tuple[int, int]]:
     return [(piece.start, piece.end) for piece in pieces]
 
 
-# Ranges --
+# Ranges
 
 
 def test_parse_ranges() -> None:
@@ -53,7 +53,7 @@ def test_frame_range_text() -> None:
     assert [str(frames) for frames in (FrameRange(3, 3), FrameRange(3, 8))] == ["3", "3-8"]
 
 
-# Plans --
+# Plans
 
 
 def test_ranges_grow_to_the_idr_frames_around_them(tmp_path: Path) -> None:
@@ -137,7 +137,7 @@ def test_piece_node_has_the_frames_and_zones_of_the_piece(tmp_path: Path) -> Non
     assert node["num_frames"] == 100, "the node itself does not change"
 
 
-# Splices --
+# Splices
 
 
 def _encode_pieces(pieces: tuple[Piece, ...]) -> None:
@@ -184,7 +184,7 @@ def test_finish_refuses_a_piece_with_other_parameter_sets(tmp_path: Path) -> Non
     assert output.read_bytes() == h264_stream(100, keyint=10)
 
 
-# Real encoders --
+# Real encoders
 
 
 def _encode(binary: str, codec: Codec, lumas: list[int], output: Path) -> None:

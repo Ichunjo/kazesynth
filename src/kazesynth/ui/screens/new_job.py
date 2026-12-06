@@ -196,8 +196,7 @@ class NewJobScreen(KazeScreen):
             self.query_one("#args", TextArea).text = "\n".join(f"{k}={v}" for k, v in spec.script_args.items())
         self.query_one("#script", Input).focus()
 
-    # Navigation --
-
+    # Navigation
     @override
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         if action in _NODE_ACTIONS:
@@ -620,8 +619,7 @@ class NewJobScreen(KazeScreen):
             self._fill_output_step()
         self._show("step-output")
 
-    # Step 4: output --
-
+    # Step 4: output
     def _fill_output_step(self) -> None:
         assert self._script is not None
 

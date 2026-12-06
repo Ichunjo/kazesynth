@@ -116,8 +116,7 @@ def test_parameter_sets_of_an_empty_file(tmp_path: Path) -> None:
     assert parameter_sets(path, Codec.H264) == ()
 
 
-# Real encoders --
-
+# Real encoders
 FRAMES = 60
 QPFILE = "0 I -1\n10 i -1\n20 I -1\n30 i -1\n40 I -1\n50 i -1\n"
 IDRS = (20, 40)

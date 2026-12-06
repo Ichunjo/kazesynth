@@ -44,7 +44,7 @@ CLOSED_REASON = "Stopped because Kazé was closed"
 STOPPED = frozenset({State.CANCELLED, State.FAILED})
 """In a pending job, a video task in one of these states continues from its partial output."""
 
-# Events --
+# Events
 
 
 class JobChanged(NamedTuple):
@@ -108,7 +108,7 @@ def plan_tasks(spec: JobSpec, adapters: Mapping[str, Adapter]) -> list[PlannedTa
     return audio + video + mux
 
 
-# Scheduler --
+# Scheduler
 
 
 @dataclass(slots=True)
@@ -147,8 +147,7 @@ class Scheduler:
     def active_count(self) -> int:
         return len(self._active)
 
-    # Public API --
-
+    # Public API
     def add_job(self, spec: JobSpec, queue: str = "default") -> int:
         self._store.ensure_queue(queue, on_failure=self._settings.on_failure)
         job_id = self._store.add_job(queue, spec, self._task_rows(spec))
@@ -317,8 +316,7 @@ class Scheduler:
                 task.cancel()
             await asyncio.gather(*running, return_exceptions=True)
 
-    # Scheduling --
-
+    # Scheduling
     def _start_ready_jobs(self) -> None:
         limit = self._settings.max_parallel_jobs
         for queue in self._store.list_queues():

@@ -237,8 +237,7 @@ class Store:
             self._db.execute("UPDATE tasks SET state = ?, reason = NULL WHERE state = ?", (pending, running))
         return count
 
-    # Tasks --
-
+    # Tasks
     def tasks(self, job_id: int) -> list[TaskRecord]:
         rows = self._db.execute("SELECT * FROM tasks WHERE job_id = ? ORDER BY idx", (job_id,))
         return [

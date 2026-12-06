@@ -203,7 +203,7 @@ async def test_without_grace_an_idle_host_returns(paths: Paths, worker: Path) ->
     assert read_info(paths.daemon_file) is None
 
 
-# With VapourSynth --
+# With VapourSynth
 
 
 async def test_pause_cancel_and_replay(vs_python: Path, host: Paths, tmp_path: Path) -> None:
