@@ -36,7 +36,7 @@ class MainMenu(KazeScreen):
 
     BINDINGS: ClassVar[list[BindingType]] = [Binding("q", "app.quit", "Quit")]
 
-    VERTICAL_BREAKPOINTS = [(0, "-short"), (30, "-tall")]  # noqa: RUF012 - a ClassVar breaks Textual's type
+    VERTICAL_BREAKPOINTS = [(0, "-short"), (30, "-tall")]  # ruff: ignore[mutable-class-default] - a ClassVar breaks Textual's type
     """Short terminals hide the logo, so the commands stay visible."""
 
     @override

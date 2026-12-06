@@ -203,7 +203,7 @@ class JobServer:
             value = await self._call(str(request.get("op")), request)
         except (ValueError, ConfigError) as error:
             return {"reply": reply_id, "error": str(error)}
-        except Exception:  # noqa: BLE001 - a bug in one request must not stop the jobs
+        except Exception:  # ruff: ignore[blind-except] - a bug in one request must not stop the jobs
             details = traceback.format_exc()
             print(f"Unexpected error in request {request.get('op')!r}:\n{details}", file=sys.stderr)
             return {"reply": reply_id, "error": f"Unexpected error:\n{details}"}

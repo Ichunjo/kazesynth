@@ -311,7 +311,7 @@ async def test_a_new_encode_deletes_the_parts_of_an_older_one(
     assert "=== continue" not in log
 
 
-async def test_continue_checks_the_job_and_its_stopped_video_tasks(worker: Path, paths: Paths, tmp_path: Path) -> None:
+def test_continue_checks_the_job_and_its_stopped_video_tasks(worker: Path, paths: Paths, tmp_path: Path) -> None:
     class NoStreamVideo(FakeAdapter):
         name = "fake-video"
 
@@ -400,7 +400,7 @@ async def test_a_failed_patch_keeps_the_video_and_runs_again_on_retry(
     assert payloads((out / "v.264").read_bytes()) == [*range(40), *range(10), *range(50, 100)]
 
 
-async def test_patch_job_checks_the_job(worker: Path, paths: Paths, tmp_path: Path) -> None:
+def test_patch_job_checks_the_job(worker: Path, paths: Paths, tmp_path: Path) -> None:
     class NoStreamVideo(FakeAdapter):
         name = "fake-video"
 

@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         code = commands.main(ns, frames_out)
-    except Exception:  # noqa: BLE001
+    except Exception:  # ruff: ignore[blind-except]
         streams.emit(ErrorEvent(type=EventType.ERROR, kind="unexpected", message=traceback.format_exc()))
         code = ExitCode.UNEXPECTED
 

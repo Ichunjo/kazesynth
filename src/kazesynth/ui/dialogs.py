@@ -206,7 +206,7 @@ async def save_job_file_dialog(app: App[Any], spec: JobSpec) -> bool:
     if not text or not text.strip():
         return False
 
-    path = Path(text.strip()).expanduser()  # noqa: ASYNC240
+    path = Path(text.strip()).expanduser()  # ruff: ignore[blocking-path-method-in-async-function]
     if not path.suffix:
         path = path.with_suffix(".toml")
 

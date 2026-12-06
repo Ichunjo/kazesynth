@@ -143,7 +143,7 @@ def test_live_state() -> None:
 
     progress = live.get(1)
     assert progress is not None
-    assert progress.percent == 50.0
+    assert progress.percent == pytest.approx(50.0)
     assert progress.text() == " 50.0% · 50/100 · 12.50 fps · 1500 kb/s · eta 0:00:04", "Kazé's ETA, not the encoder's"
     assert progress.text(paused=True) == " 50.0% · 50/100 · 1500 kb/s", "speed and ETA are stale while paused"
 

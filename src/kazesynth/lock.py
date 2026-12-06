@@ -28,7 +28,7 @@ class InstanceLock:
 
     async def acquire(self) -> None:
         # No asyncio.Event can help: the holder is another process.
-        while not self.try_acquire():  # noqa: ASYNC110
+        while not self.try_acquire():  # ruff: ignore[async-busy-wait]
             await asyncio.sleep(POLL_INTERVAL)
 
     def try_acquire(self) -> bool:

@@ -258,13 +258,13 @@ def test_active_time_leaves_out_pauses() -> None:
     clock.pause(0.0)  # a pause before the start only counts from the start
     clock.start(10.0)
     clock.resume(12.0)
-    assert clock.seconds(15.0) == 3.0
+    assert clock.seconds(15.0) == pytest.approx(3.0)
 
     clock.pause(15.0)
-    assert clock.seconds(100.0) == 3.0, "time stands still while paused"
+    assert clock.seconds(100.0) == pytest.approx(3.0), "time stands still while paused"
     clock.pause(50.0)  # a second pause changes nothing
     clock.resume(100.0)
-    assert clock.seconds(101.0) == 4.0
+    assert clock.seconds(101.0) == pytest.approx(4.0)
 
 
 def test_eta_follows_the_frames_left() -> None:
@@ -308,4 +308,4 @@ async def test_encoder_progress_counts_the_frames(tmp_path: Path) -> None:
     assert isinstance(last, Progress)
     assert (last.frame, last.eta) == (100, "0:00:00"), "all frames encoded: nothing left, whatever x265 says"
     assert last.encoder is not None
-    assert last.encoder.bitrate_kbps == 1200.0
+    assert last.encoder.bitrate_kbps == pytest.approx(1200.0)

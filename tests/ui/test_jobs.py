@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -101,7 +102,11 @@ async def test_queues_and_jobs_show_progress_bars(paths: Paths, tmp_path: Path, 
         bar = detail.query_one("#progress-bar", ProgressBar)
         text = detail.query_one("#progress-text", Static)
         await wait_for(
-            pilot, lambda: bar.percentage == 0.5 and str(text.render()) == " 50.0% · 50/100 · 10.00 fps · eta 0:00:05"
+            pilot,
+            lambda: (
+                (bar.percentage is not None and math.isclose(bar.percentage, 0.5))
+                and str(text.render()) == " 50.0% · 50/100 · 10.00 fps · eta 0:00:05"
+            ),
         )
         assert str(detail.query_one("#progress-task", Static).render()) == "Task 0"
         assert bar.size.width > SIZE[0] // 2

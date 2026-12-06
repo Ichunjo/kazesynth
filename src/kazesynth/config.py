@@ -166,7 +166,7 @@ def _binary_path(base_dir: Path, binary: str) -> str:
     A bare name, like ``x265``, stays as it is, so it is found in PATH.
     ``shutil.which`` uses the same rule: only a value with a folder part is a path.
     """
-    if not os.path.dirname(binary) or Path(binary).is_absolute():  # noqa: PTH120 - pathlib turns "./x265" into "x265"
+    if not os.path.dirname(binary) or Path(binary).is_absolute():  # ruff: ignore[os-path-dirname] - pathlib turns "./x265" into "x265"
         return binary
     return str((base_dir / binary).resolve())
 

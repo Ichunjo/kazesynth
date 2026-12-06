@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import tomllib
 from pathlib import Path
 
@@ -43,7 +44,7 @@ async def test_create_and_delete_preset(paths: Paths, worker: Path) -> None:
         await wait_for(pilot, lambda: isinstance(app.screen, PromptDialog))
         app.screen.query_one("#value", Input).value = "15.5"
         await pilot.press("enter")
-        await wait_for(pilot, lambda: screen._values.get("crf") == 15.5)
+        await wait_for(pilot, lambda: isinstance(crf := screen._values.get("crf"), float) and math.isclose(crf, 15.5))
         # A bool flips. Unset counts as false.
         table.move_cursor(row=table.get_row_index("cutree"))
         cutree = screen._values.get("cutree") is not True

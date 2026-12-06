@@ -449,10 +449,10 @@ class MuxRun:
 
 
 async def read_lines(stream: asyncio.StreamReader, on_line: Callable[[str], None]) -> None:
-    """
+    r"""
     Call ``on_line`` for each non-empty line.
 
-    Encoders redraw progress with ``\\r``, so ``\\r`` and ``\\n`` both end a line.
+    Encoders redraw progress with ``\r``, so ``\r`` and ``\n`` both end a line.
     """
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
     pending = ""

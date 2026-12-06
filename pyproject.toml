@@ -82,6 +82,7 @@ asyncio_default_fixture_loop_scope = "function"
 line-length = 120
 target-version = "py315"
 extend-exclude = ["stubs"]
+preview = true
 
 [tool.ruff.per-file-target-version]
 # The worker runs in the user's Python, next to VapourSynth.
@@ -111,10 +112,10 @@ extend-select = [
     "FURB",
     "RUF",
 ]
-ignore = ["B009", "B010"]
+ignore = ["get-attr-with-constant", "set-attr-with-constant"]
 
 [tool.ruff.lint.per-file-ignores]
-"__init__.*" = ["F401", "F403"]
+"__init__.*" = ["unused-import", "undefined-local-with-import-star"]
 
 [tool.pyrefly]
 preset = "strict"

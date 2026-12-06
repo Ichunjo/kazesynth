@@ -3,6 +3,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections.abc import Mapping
+from operator import itemgetter
 from typing import TypeGuard, cast
 
 from .exception import ZonesError
@@ -39,7 +40,7 @@ def _parse_list(value: object, index: int, count: int) -> list[Zone]:
         raise ZonesError(f"{GLOBAL_NAME} must be a list of zones, or a dict of lists by output index")
 
     items = cast("list[object] | tuple[object, ...]", value)
-    zones = sorted((_parse_zone(item, index, count) for item in items), key=lambda zone: zone["start"])
+    zones = sorted((_parse_zone(item, index, count) for item in items), key=itemgetter("start"))
     for previous, zone in itertools.pairwise(zones):
         if zone["start"] <= previous["end"]:
             raise ZonesError(
