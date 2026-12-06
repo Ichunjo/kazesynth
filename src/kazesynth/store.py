@@ -1,6 +1,7 @@
 """SQLite storage for queues, jobs, tasks and remembered interpreters."""
 
 import importlib.resources
+import json
 import sqlite3
 import time
 from collections.abc import Generator, Mapping, Sequence
@@ -11,9 +12,11 @@ from typing import Self
 from .adapters import Adapter
 from .config import ConfigError
 from .jobfile import spec_from_json, spec_to_json
-from .model import JobRecord, JobSpec, OnFailure, QueueRecord, State, TaskKind, TaskRecord
+from .model import FrameRange, JobRecord, JobSpec, OnFailure, QueueRecord, State, TaskKind, TaskRecord
 
-SCHEMA_VERSION = 1  # bump when schema.sql changes
+SCHEMA_VERSION = 2  # bump when schema.sql changes, and add a step to MIGRATIONS
+MIGRATIONS = {1: "ALTER TABLE tasks ADD COLUMN patch TEXT;"}
+"""The SQL that upgrades a database from each old version to the next one."""
 CONTINUE_REASON = "Continues from its partial output"
 """The reason of a stopped video task in a job that waits to continue."""
 
@@ -30,6 +33,9 @@ class Store:
         if (version := int(self._db.execute("PRAGMA user_version").fetchone()[0])) == 0:
             schema = importlib.resources.files(__package__).joinpath("schema.sql").read_text(encoding="utf-8")
             self._db.executescript(f"BEGIN; {schema} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;")
+        elif version in MIGRATIONS:
+            steps = "".join(MIGRATIONS[step] for step in range(version, SCHEMA_VERSION))
+            self._db.executescript(f"BEGIN; {steps} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;")
         elif version != SCHEMA_VERSION:
             raise RuntimeError(f"Unsupported database version {version} (expected {SCHEMA_VERSION})")
 
@@ -158,32 +164,62 @@ class Store:
         self._db.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
 
     def reset_for_retry(self, job_id: int) -> None:
-        """Make a finished job pending again. Done tasks stay done and are skipped."""
+        """
+        Make a finished job pending again. Done tasks stay done and are skipped.
+        A video task with a patch keeps it, so the patch runs again.
+        """
         with self._transaction():
             self._db.execute("UPDATE jobs SET state = ?, reason = NULL WHERE id = ?", (str(State.PENDING), job_id))
             self._db.execute(
                 "UPDATE tasks SET state = ?, reason = NULL WHERE job_id = ? AND state != ?",
                 (str(State.PENDING), job_id, str(State.DONE)),
             )
+            self._set_patch_reasons(job_id)
 
     def reset_for_continue(self, job_id: int) -> None:
         """
         Make a finished job pending again, like ``reset_for_retry``.
         Stopped video tasks keep their state: in a pending job, it means "continue from the partial output".
+        A video task with a patch becomes pending instead, so the patch runs again.
         """
         done, pending, video = str(State.DONE), str(State.PENDING), str(TaskKind.VIDEO)
         stopped = (str(State.CANCELLED), str(State.FAILED))
         with self._transaction():
             self._db.execute("UPDATE jobs SET state = ?, reason = NULL WHERE id = ?", (pending, job_id))
             self._db.execute(
-                "UPDATE tasks SET reason = ? WHERE job_id = ? AND kind = ? AND state IN (?, ?)",
+                "UPDATE tasks SET reason = ? WHERE job_id = ? AND kind = ? AND state IN (?, ?) AND patch IS NULL",
                 (CONTINUE_REASON, job_id, video, *stopped),
             )
             self._db.execute(
-                "UPDATE tasks SET state = ?, reason = NULL"
-                " WHERE job_id = ? AND state != ? AND NOT (kind = ? AND state IN (?, ?))",
+                "UPDATE tasks SET state = ?, reason = NULL WHERE job_id = ? AND state != ?"
+                " AND NOT (kind = ? AND state IN (?, ?) AND patch IS NULL)",
                 (pending, job_id, done, video, *stopped),
             )
+            self._set_patch_reasons(job_id)
+
+    def reset_for_patch(self, job_id: int, video: Sequence[int], ranges: Sequence[FrameRange]) -> None:
+        """
+        Make a job pending again, to encode ``ranges`` of the ``video`` tasks once more.
+        Done audio tasks stay done. The other tasks, like the mux, run again.
+        """
+        pending, done, audio = str(State.PENDING), str(State.DONE), str(TaskKind.AUDIO)
+        patch = json.dumps([list(frames) for frames in ranges])
+
+        with self._transaction():
+            self._db.execute("UPDATE jobs SET state = ?, reason = NULL WHERE id = ?", (pending, job_id))
+            self._db.execute(
+                "UPDATE tasks SET state = ?, reason = NULL WHERE job_id = ? AND NOT (kind = ? AND state = ?)",
+                (pending, job_id, audio, done),
+            )
+            self._db.executemany(
+                "UPDATE tasks SET patch = ? WHERE job_id = ? AND idx = ?",
+                [(patch, job_id, index) for index in video],
+            )
+            self._set_patch_reasons(job_id)
+
+    def clear_patch(self, job_id: int, index: int) -> None:
+        """Forget the patch of a task, once it is done."""
+        self._db.execute("UPDATE tasks SET patch = NULL WHERE job_id = ? AND idx = ?", (job_id, index))
 
     def recover_interrupted(self) -> int:
         """
@@ -213,6 +249,7 @@ class Store:
                 label=str(row["label"]),
                 state=State(str(row["state"])),
                 reason=None if row["reason"] is None else str(row["reason"]),
+                patch=_ranges(row["patch"]),
             )
             for row in rows
         ]
@@ -272,3 +309,25 @@ class Store:
             "INSERT INTO tasks (job_id, idx, kind, label, state) VALUES (?, ?, ?, ?, ?)",
             [(job_id, index, str(kind), label, str(State.PENDING)) for index, (kind, label) in enumerate(tasks)],
         )
+
+    def _set_patch_reasons(self, job_id: int) -> None:
+        rows = self._db.execute(
+            "SELECT idx, patch FROM tasks WHERE job_id = ? AND state = ? AND patch IS NOT NULL",
+            (job_id, str(State.PENDING)),
+        ).fetchall()
+        self._db.executemany(
+            "UPDATE tasks SET reason = ? WHERE job_id = ? AND idx = ?",
+            [(patch_reason(_ranges(row["patch"])), job_id, int(row["idx"])) for row in rows],
+        )
+
+
+def patch_reason(ranges: Sequence[FrameRange]) -> str:
+    """The reason of a video task that waits to patch ``ranges``."""
+    return f"Patches frames {', '.join(map(str, ranges))}"
+
+
+def _ranges(value: object) -> tuple[FrameRange, ...]:
+    """Read the ``patch`` column."""
+    if value is None:
+        return ()
+    return tuple(FrameRange(int(start), int(end)) for start, end in json.loads(str(value)))

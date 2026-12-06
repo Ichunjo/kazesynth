@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import contextlib
+import sqlite3
 from pathlib import Path
 
 import pytest
 
 from kazesynth.adapters import ADAPTERS
-from kazesynth.model import EncoderSettings, JobSpec, OnFailure, State, TaskKind, TrackSpec
-from kazesynth.store import CONTINUE_REASON, Store
+from kazesynth.model import EncoderSettings, FrameRange, JobSpec, OnFailure, State, TaskKind, TrackSpec
+from kazesynth.store import CONTINUE_REASON, SCHEMA_VERSION, Store
 
 SPEC = JobSpec(
     name="job",
@@ -133,6 +135,69 @@ def test_continue_keeps_stopped_video_tasks(store: Store) -> None:
         (State.FAILED, CONTINUE_REASON),
         (State.PENDING, None),
     ]
+
+
+PATCH_TASKS = [(TaskKind.AUDIO, "audio"), (TaskKind.VIDEO, "v1"), (TaskKind.VIDEO, "v2"), (TaskKind.MUX, "mux")]
+RANGES = (FrameRange(10, 20), FrameRange(50, 50))
+
+
+def _patched_job(store: Store) -> int:
+    """A done job, then a patch of both its video tasks."""
+    store.ensure_queue("main", on_failure=OnFailure.STOP)
+    job_id = store.add_job("main", SPEC, PATCH_TASKS)
+    for index in range(len(PATCH_TASKS)):
+        store.set_task_state(job_id, index, State.DONE)
+    store.set_job_state(job_id, State.DONE)
+    store.reset_for_patch(job_id, [1, 2], RANGES)
+    return job_id
+
+
+def test_patch_runs_the_video_tasks_and_the_mux_again(store: Store) -> None:
+    job_id = _patched_job(store)
+    job = store.get_job(job_id)
+    assert job is not None
+    assert job.state == State.PENDING
+    assert [(t.state, t.reason, t.patch) for t in store.tasks(job_id)] == [
+        (State.DONE, None, ()),
+        (State.PENDING, "Patches frames 10-20, 50", RANGES),
+        (State.PENDING, "Patches frames 10-20, 50", RANGES),
+        (State.PENDING, None, ()),
+    ]
+
+    store.clear_patch(job_id, 1)
+    assert [t.patch for t in store.tasks(job_id)] == [(), (), RANGES, ()]
+
+
+def test_retry_and_continue_run_a_stopped_patch_again(store: Store) -> None:
+    job_id = _patched_job(store)
+    store.set_task_state(job_id, 1, State.FAILED, "boom")
+    store.set_job_state(job_id, State.FAILED, "boom")
+    store.reset_for_retry(job_id)
+    assert (store.tasks(job_id)[1].state, store.tasks(job_id)[1].reason) == (State.PENDING, "Patches frames 10-20, 50")
+
+    store.set_task_state(job_id, 1, State.CANCELLED, "Stopped by the user")
+    store.set_job_state(job_id, State.CANCELLED)
+    store.reset_for_continue(job_id)
+    task = store.tasks(job_id)[1]
+    assert (task.state, task.reason, task.patch) == (State.PENDING, "Patches frames 10-20, 50", RANGES), (
+        "a patch never continues from a partial output"
+    )
+
+
+def test_a_version_1_database_is_upgraded(tmp_path: Path) -> None:
+    path = tmp_path / "kazesynth.db"
+    with Store(path, ADAPTERS) as old:
+        old.ensure_queue("main", on_failure=OnFailure.STOP)
+        job_id = old.add_job("main", SPEC, TASKS)
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        db.executescript("ALTER TABLE tasks DROP COLUMN patch; PRAGMA user_version = 1;")
+
+    with Store(path, ADAPTERS) as store:
+        assert [t.label for t in store.tasks(job_id)] == ["node 0", "mux"]
+        store.reset_for_patch(job_id, [0], RANGES)
+        assert store.tasks(job_id)[0].patch == RANGES
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,)
 
 
 def test_recover_interrupted(store: Store) -> None:

@@ -74,13 +74,21 @@ class EncodeSpec(NamedTuple):
     script_args: Mapping[str, str] = {}
     start: int = 0
     """The first frame to encode. A continued encode starts after frame 0."""
+    end: int | None = None
+    """The frame after the last one to encode, for a patch. None is the end of the clip."""
+    progress: tuple[int, int] | None = None
+    """
+    The frames that progress counts before this run, and in all.
+    None is ``(start, expected_frames)``: a continued encode counts from frame 0 of the clip.
+    """
 
     @property
     def frames_to_encode(self) -> int:
-        return self.expected_frames - self.start
+        return (self.expected_frames if self.end is None else self.end) - self.start
 
     def worker_command(self) -> list[StrOrBytesPath]:
         start = ["--start", str(self.start)] if self.start else []
+        end = ["--end", str(self.end)] if self.end is not None else []
         return [
             self.python,
             self.worker,
@@ -92,6 +100,7 @@ class EncodeSpec(NamedTuple):
             str(self.adapter.input_format),
             "--supervised",
             *start,
+            *end,
             *script_arg_options(self.script_args),
         ]
 
@@ -286,10 +295,9 @@ class EncodeRun:
                 self._emit(LogLine("worker", f"error: {event['message']}"))
             case EventType.START:
                 self._active_time.start(time.monotonic())
-                total = self.spec.start + event["total_frames"]
-                if total != self.spec.expected_frames:
+                if event["total_frames"] != self.spec.frames_to_encode:
                     await self._fail(
-                        f"The script now has {total} frames, but the job expects "
+                        f"The script now has {self.spec.start + event['total_frames']} frames, but the job expects "
                         f"{self.spec.expected_frames}. Probe the script again."
                     )
             case EventType.PROGRESS:
@@ -324,7 +332,8 @@ class EncodeRun:
         done = encoder.frame if encoder is not None else self._frames_seen
         seconds = self._active_time.seconds(time.monotonic())
         fps = done / seconds if seconds > 0 else 0.0
-        self._emit(Progress(frame=self.spec.start + done, total=self.spec.expected_frames, fps=fps, encoder=encoder))
+        counted, total = self.spec.progress or (self.spec.start, self.spec.expected_frames)
+        self._emit(Progress(frame=counted + done, total=total, fps=fps, encoder=encoder))
 
     async def _send(self, command: Command) -> None:
         worker = self._worker

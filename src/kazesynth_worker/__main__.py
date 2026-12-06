@@ -35,6 +35,7 @@ def parser() -> argparse.ArgumentParser:
             sub.add_argument("--format", type=OutputFormat, choices=list(OutputFormat), required=True)
             sub.add_argument("--supervised", action="store_true", help="exit when stdin closes")
             sub.add_argument("--start", type=int, default=0, help="first frame to write (video only)")
+            sub.add_argument("--end", type=int, default=None, help="frame after the last one to write (video only)")
 
     return parser
 

@@ -13,6 +13,7 @@ from .cmd.encode import encode
 from .cmd.env import env
 from .cmd.export import export
 from .cmd.jobs import jobs
+from .cmd.patch import patch
 from .cmd.probe import probe
 from .cmd.queue import queue
 from .cmd.remove import remove
@@ -30,7 +31,7 @@ app = App(
 )
 
 app.default(tui)
-for cmd in (add, run, stop, jobs, retry, cancel, remove, export, template, queue, env, probe, encode):
+for cmd in (add, run, stop, jobs, retry, patch, cancel, remove, export, template, queue, env, probe, encode):
     app.command(cmd, name=cmd.__name__)
 app.command(continue_, name="continue")
 app.command(daemon, name="daemon", show=False)  # started by the TUI and `kaze run --background`

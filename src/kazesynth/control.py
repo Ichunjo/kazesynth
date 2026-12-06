@@ -28,7 +28,7 @@ from .scheduler import JobChanged, JobPaused, QueueChanged, SchedulerEvent, Task
 
 type Message = dict[str, Any]
 
-CONTROL_VERSION: Final = 1
+CONTROL_VERSION: Final = 2
 """Bump when a message or an event changes shape."""
 
 HOST: Final = "127.0.0.1"

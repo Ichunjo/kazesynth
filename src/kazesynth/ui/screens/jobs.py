@@ -9,10 +9,11 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import DataTable, Footer, Header, ProgressBar, Static, TextArea
 
 from ...model import JobRecord, State
+from ...patching import parse_ranges
 from ...runner import LogLine, MuxProgress, Progress
 from ...scheduler import JobChanged, JobPaused, TaskChanged, TaskOutput
 from ..base import KazeScreen, SchedulerUpdate, progress_bar, selected_row_key, theme_color
-from ..dialogs import ConfirmDialog, save_job_file_dialog
+from ..dialogs import ConfirmDialog, PromptDialog, save_job_file_dialog
 from .new_job import NewJobScreen
 
 LOG_TAIL = 1000
@@ -79,6 +80,24 @@ class _JobActions(KazeScreen):
         if job_id is not None:
             await self.kaze.call(self.kaze.scheduler.continue_job(job_id))
 
+    @textual.work(exclusive=True)
+    async def action_patch_job(self) -> None:
+        job_id = self.selected_job_id()
+        if job_id is None:
+            return
+
+        prompt = PromptDialog(f"Frames of job {job_id} to encode again", placeholder="1200-1450 30000-30200")
+        if not (text := await self.app.push_screen_wait(prompt)):
+            return
+
+        try:
+            ranges = parse_ranges(text)
+        except ValueError as error:
+            self.notify(str(error), severity="warning")
+            return
+
+        await self.kaze.call(self.kaze.scheduler.patch_job(job_id, ranges))
+
     def refresh_view(self) -> None:
         raise NotImplementedError
 
@@ -100,6 +119,7 @@ class JobsScreen(_JobActions):
         Binding("p", "pause_job", "Pause/Resume"),
         Binding("r", "retry_job", "Retry"),
         Binding("R", "continue_job", "Continue"),
+        Binding("P", "patch_job", "Patch"),
         Binding("e", "edit_job", "Edit"),
         Binding("s", "save_job_file", "Save as file"),
         Binding("x", "remove_job", "Remove"),
@@ -239,6 +259,7 @@ class JobDetailScreen(_JobActions):
         Binding("p", "pause_job", "Pause/Resume"),
         Binding("r", "retry_job", "Retry"),
         Binding("R", "continue_job", "Continue"),
+        Binding("P", "patch_job", "Patch"),
     ]
 
     def __init__(self, job_id: int) -> None:

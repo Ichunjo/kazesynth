@@ -103,6 +103,30 @@ async def test_start_encodes_only_the_rest(vs_python: Path, worker: Path, tmp_pa
     assert recorder.last_frame == 500, "progress counts from frame 0 of the clip"
 
 
+async def test_end_encodes_only_a_range(vs_python: Path, worker: Path, tmp_path: Path) -> None:
+    output = tmp_path / "out.txt"
+    recorder = RunRecorder()
+    spec = _spec(vs_python, worker, output, 500, start=100)._replace(end=150, progress=(30, 200))
+    result = await EncodeRun(spec, recorder).run()
+
+    assert result.status is Status.DONE, result.reason
+    assert (result.frames_written, result.expected_frames) == (50, 50)
+    header_bytes = len(b"YUV4MPEG2 C420 W64 H48 F24:1 Ip A0:0 XLENGTH=50\n")
+    assert int(output.read_text()) == header_bytes + 50 * FRAME_BYTES
+    progress = [e for e in recorder.events if isinstance(e, Progress)]
+    assert progress[-1].frame == 80, "a patch counts the frames of its earlier pieces"
+    assert {e.total for e in progress} == {200}
+
+
+async def test_end_after_the_last_frame_fails(vs_python: Path, worker: Path, tmp_path: Path) -> None:
+    spec = _spec(vs_python, worker, tmp_path / "o.txt", 100, start=10)._replace(end=101)
+    result = await EncodeRun(spec, RunRecorder()).run()
+
+    assert result.status is Status.FAILED
+    assert result.reason is not None
+    assert "--end 101 must be after --start 10 and at most 100, the number of frames" in result.reason
+
+
 async def test_start_after_the_last_frame_fails(vs_python: Path, worker: Path, tmp_path: Path) -> None:
     result = await EncodeRun(_spec(vs_python, worker, tmp_path / "o.txt", 100, start=100), RunRecorder()).run()
 

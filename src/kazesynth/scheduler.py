@@ -9,6 +9,7 @@ Runs queued jobs.
 - Stopping the scheduler cancels the running jobs.
   A retry skips done tasks whose output exists.
   A continue also keeps the partial output of a stopped video encode and encodes only the rest.
+- A patch encodes frame ranges of a finished video again, splices them in, and runs the mux again.
 
 Progress goes through ``on_event``.
 The store keeps only states.
@@ -18,22 +19,23 @@ import asyncio
 import contextlib
 import shutil
 import traceback
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from fractions import Fraction
 from pathlib import Path
 from typing import NamedTuple, TextIO
 
-from kazesynth_worker.protocol import NodeInfo
+from kazesynth_worker.protocol import NodeInfo, VideoNodeInfo
 
-from . import continuation, envs
+from . import continuation, envs, patching
 from .adapters import ADAPTERS, Adapter, mkvmerge
+from .annexb import Codec
 from .config import Settings
 from .exception import TaskFailedError
-from .model import JobRecord, JobSpec, OnFailure, QueueRecord, State, TaskKind, TrackSpec
+from .model import FrameRange, JobRecord, JobSpec, OnFailure, QueueRecord, State, TaskKind, TrackSpec
 from .paths import Paths
-from .runner import EncodeRun, EncodeSpec, LogLine, MuxRun, RunEvent, Status
+from .runner import EncodeResult, EncodeRun, EncodeSpec, LogLine, MuxRun, RunEvent, Status
 from .store import Store
 from .workerio import WorkerError, find_output, format_command, probe
 
@@ -197,6 +199,38 @@ class Scheduler:
                 raise ValueError(f"Job {job_id} cannot continue: {problem}. Retry it instead")
 
         self._store.reset_for_continue(job_id)
+        self._on_event(JobChanged(job_id, State.PENDING))
+        self._wake.set()
+
+    def patch_job(self, job_id: int, ranges: Sequence[FrameRange]) -> None:
+        """Encode ``ranges`` of the videos of a finished job again, then mux it again. Done audio is kept."""
+        patching.check_ranges(ranges)
+        job = self._store.get_job(job_id)
+
+        if job is None or job_id in self._active or job.state not in {State.DONE, *STOPPED}:
+            raise ValueError(f"Job {job_id} is not done, failed or cancelled")
+
+        video: list[int] = []
+        for record, task in zip(self._store.tasks(job_id), plan_tasks(job.spec, self._adapters), strict=True):
+            if task.kind is not TaskKind.VIDEO or task.track is None:
+                continue
+
+            track = job.spec.tracks[task.track]
+            adapter = self._adapters[track.encoder.tool]
+            if (problem := adapter.continue_problem(track.encoder.options, track.encoder.extra_args)) is not None:
+                raise ValueError(f"Job {job_id} cannot be patched: {problem}")
+            if record.state != State.DONE and not record.patch:
+                raise ValueError(f"Job {job_id} cannot be patched: its video is not encoded yet. Retry or continue it")
+            if not track.output.exists():
+                raise ValueError(
+                    f"Job {job_id} cannot be patched: {track.output} does not exist. "
+                    "The mux deletes it when keep_intermediates is false"
+                )
+            video.append(record.index)
+
+        if not video:
+            raise ValueError(f"Job {job_id} has no video to patch")
+        self._store.reset_for_patch(job_id, video, ranges)
         self._on_event(JobChanged(job_id, State.PENDING))
         self._wake.set()
 
@@ -381,6 +415,7 @@ class Scheduler:
                             outputs,
                             log,
                             record.state in STOPPED,
+                            record.patch,
                         )
                 except (TaskFailedError, OSError) as error:
                     # OSError: an output folder cannot be created, for example.
@@ -401,6 +436,9 @@ class Scheduler:
                 if reason:
                     log.write(f"=== {state}: {reason}\n")
             self._set_task(job.id, record.index, state, reason)
+            if state == State.DONE and record.patch:
+                # After the state: a crash in between must not make the task encode everything again.
+                self._store.clear_patch(job.id, record.index)
             if state != State.DONE:
                 return state, f"{record.label}: {reason}"
 
@@ -450,6 +488,7 @@ class Scheduler:
         outputs: dict[int, NodeInfo],
         log: TextIO,
         continuing: bool = False,
+        patch: tuple[FrameRange, ...] = (),
     ) -> tuple[State, str | None]:
         track: TrackSpec = spec.tracks[track_index]
         adapter = self._adapters[track.encoder.tool]
@@ -467,6 +506,21 @@ class Scheduler:
         frames = node["num_frames"]
         binary = self._binary(track.encoder.binary, adapter.name, adapter.default_binary)
         track.output.parent.mkdir(parents=True, exist_ok=True)
+        base = EncodeSpec(
+            python=python,
+            worker=self._worker,
+            script=spec.script,
+            node=node["index"],
+            adapter=adapter,
+            encoder_command=(),
+            expected_frames=frames,
+            script_args=spec.script_args,
+        )
+
+        if patch:
+            if adapter.stream is None or node["kind"] != "video":
+                raise TaskFailedError(f"{adapter.name} encodes cannot be patched")
+            return await self._patch(active, index, log, track, adapter.stream, binary, node, base, patch)
 
         plan: continuation.Plan | None = None
         if adapter.stream is not None:
@@ -478,8 +532,9 @@ class Scheduler:
                 else:
                     log.write("=== continue: the partial output has no complete GOP, so the encode starts again\n")
             else:
-                # Parts left by an older continue must not mix with this encode.
+                # Parts left by an older continue or patch must not mix with this encode.
                 continuation.remove_parts(track.output)
+                continuation.remove_parts(track.output, name=patching.PIECE)
 
         command = adapter.build_args(
             binary,
@@ -488,35 +543,75 @@ class Scheduler:
             options=track.encoder.options,
             extra_args=track.encoder.extra_args,
         )
-        log.write(f"=== encoder: {format_command(command)}\n")
-        run = EncodeRun(
-            EncodeSpec(
-                python=python,
-                worker=self._worker,
-                script=spec.script,
-                node=node["index"],
-                adapter=adapter,
-                encoder_command=command,
-                expected_frames=frames,
-                script_args=spec.script_args,
-                start=0 if plan is None else plan.start,
-            ),
-            self._output_handler(active.job.id, index, log),
+        result = await self._run_encode(
+            active,
+            index,
+            log,
+            base._replace(encoder_command=command, start=0 if plan is None else plan.start),
         )
-        active.run = run
-        if active.paused:
-            await run.pause()
-        try:
-            result = await run.run()
-        except OSError as error:
-            raise TaskFailedError(f"Cannot start the encode: {error}") from error
-        finally:
-            active.run = None
 
         if result.status is Status.DONE and plan is not None and adapter.stream is not None:
             await asyncio.to_thread(continuation.finish, track.output, plan, adapter.stream, frames)
 
         return State(result.status), result.reason
+
+    async def _patch(
+        self,
+        active: _ActiveJob,
+        index: int,
+        log: TextIO,
+        track: TrackSpec,
+        codec: Codec,
+        binary: str,
+        node: VideoNodeInfo,
+        base: EncodeSpec,
+        ranges: tuple[FrameRange, ...],
+    ) -> tuple[State, str | None]:
+        """Encode the pieces that cover ``ranges`` one after the other, then splice them into the output."""
+        pieces = await asyncio.to_thread(patching.prepare, track.output, codec, ranges, node["num_frames"])
+        total = sum(piece.frames for piece in pieces)
+        log.write(
+            f"=== patch: frames {', '.join(map(str, ranges))} grow to the IDR frames around them: "
+            f"{', '.join(str(piece.range) for piece in pieces)} ({total} of {node['num_frames']} frames)\n"
+        )
+
+        counted = 0
+        for number, piece in enumerate(pieces, start=1):
+            log.write(f"=== patch: piece {number}/{len(pieces)}, frames {piece.range}, into {piece.target.name}\n")
+            command = base.adapter.build_args(
+                binary,
+                piece.target,
+                patching.piece_node(node, piece),
+                options=track.encoder.options,
+                extra_args=track.encoder.extra_args,
+            )
+            result = await self._run_encode(
+                active,
+                index,
+                log,
+                base._replace(encoder_command=command, start=piece.start, end=piece.end, progress=(counted, total)),
+            )
+            if result.status is not Status.DONE:
+                return State(result.status), result.reason
+            counted += piece.frames
+
+        await asyncio.to_thread(patching.finish, track.output, pieces, codec)
+        log.write(f"=== patch: spliced into {track.output.name}\n")
+        return State.DONE, None
+
+    async def _run_encode(self, active: _ActiveJob, index: int, log: TextIO, spec: EncodeSpec) -> EncodeResult:
+        """Run one encode. Cancel and pause reach it through ``active.run``."""
+        log.write(f"=== encoder: {format_command(spec.encoder_command)}\n")
+        run = EncodeRun(spec, self._output_handler(active.job.id, index, log))
+        active.run = run
+        if active.paused:
+            await run.pause()
+        try:
+            return await run.run()
+        except OSError as error:
+            raise TaskFailedError(f"Cannot start the encode: {error}") from error
+        finally:
+            active.run = None
 
     async def _mux(
         self,

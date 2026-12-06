@@ -1,4 +1,4 @@
-"""Finds where a raw H.264 or HEVC stream can be cut, so a stopped encode can continue."""
+"""Finds where a raw H.264 or HEVC stream can be cut, so an encode can continue or be patched."""
 
 import mmap
 import os
@@ -18,6 +18,9 @@ HEVC_IDR = frozenset({19, 20})
 HEVC_IDR_W_RADL = 19
 HEVC_RADL = frozenset({6, 7})
 
+H264_PARAMETER_SETS = frozenset({7, 8})  # SPS, PPS
+HEVC_PARAMETER_SETS = frozenset({32, 33, 34})  # VPS, SPS, PPS
+
 
 class Codec(StrEnum):
     H264 = "h264"
@@ -34,8 +37,13 @@ class Cut(NamedTuple):
 class Scan(NamedTuple):
     frames: int
     """The pictures in the stream. The last one may be cut short."""
-    cut: Cut | None
-    """The last safe cut after the first picture, or None."""
+    cuts: tuple[Cut, ...]
+    """The safe cuts after the first picture, in order."""
+
+    @property
+    def cut(self) -> Cut | None:
+        """The last safe cut, or None."""
+        return self.cuts[-1] if self.cuts else None
 
 
 class _Nal(NamedTuple):
@@ -48,17 +56,43 @@ class _Nal(NamedTuple):
 
 
 def scan(path: Path, codec: Codec) -> Scan:
-    """Count the pictures of a stream and find its last safe cut."""
+    """Count the pictures of a stream and find its safe cuts."""
     with path.open("rb") as file:
         if os.fstat(file.fileno()).st_size == 0:
-            return Scan(0, None)  # mmap cannot map an empty file
+            return Scan(0, ())  # mmap cannot map an empty file
         with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
             return _scan(data, codec)
 
 
+def parameter_sets(path: Path, codec: Codec) -> tuple[bytes, ...]:
+    """The parameter sets (SPS and PPS, and VPS for HEVC) before the first picture, without start codes."""
+    kinds = H264_PARAMETER_SETS if codec is Codec.H264 else HEVC_PARAMETER_SETS
+    found: list[bytes] = []
+
+    with path.open("rb") as file:
+        if os.fstat(file.fileno()).st_size == 0:
+            return ()
+
+        with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            position = data.find(START_CODE)
+            while position != -1:
+                header = position + len(START_CODE)
+                nal = _parse_h264(data, header) if codec is Codec.H264 else _parse_hevc(data, header)
+                position = data.find(START_CODE, header)
+                if nal is None:
+                    continue
+                if nal.vcl:
+                    break
+                if nal.kind in kinds:
+                    # A NAL unit never ends with a zero byte. Zero bytes there belong to the next start code.
+                    found.append(data[header : len(data) if position == -1 else position].rstrip(b"\x00"))
+
+    return tuple(found)
+
+
 def _scan(data: mmap.mmap, codec: Codec) -> Scan:
     frames = 0
-    cut: Cut | None = None
+    cuts: list[Cut] = []
     # An HEVC IDR that is safe only if no RADL picture follows it.
     pending: Cut | None = None
     # Where the next access unit starts, when non-VCL NALs came after the last picture.
@@ -86,20 +120,20 @@ def _scan(data: mmap.mmap, codec: Codec) -> Scan:
 
         if pending is not None:
             if nal.kind not in HEVC_RADL:
-                cut = pending
+                cuts.append(pending)
             pending = None
 
         if frames > 0:
             if codec is Codec.H264 and nal.kind == H264_IDR:
-                cut = Cut(picture_offset, frames)
+                cuts.append(Cut(picture_offset, frames))
             elif codec is Codec.HEVC and nal.kind in HEVC_IDR:
                 if nal.kind == HEVC_IDR_W_RADL:
                     pending = Cut(picture_offset, frames)
                 else:
-                    cut = Cut(picture_offset, frames)
+                    cuts.append(Cut(picture_offset, frames))
         frames += 1
 
-    return Scan(frames, cut)
+    return Scan(frames, tuple(cuts))
 
 
 def _parse_h264(data: mmap.mmap, header: int) -> _Nal | None:

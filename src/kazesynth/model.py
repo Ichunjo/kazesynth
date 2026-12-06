@@ -105,6 +105,16 @@ class JobSpec(NamedTuple):
     mux: MuxSpec | None = None
 
 
+class FrameRange(NamedTuple):
+    """Frames of a video output. ``end`` is the last frame, as in ``KAZE_ZONES``."""
+
+    start: int
+    end: int
+
+    def __str__(self) -> str:
+        return str(self.start) if self.start == self.end else f"{self.start}-{self.end}"
+
+
 class TaskRecord(NamedTuple):
     job_id: int
     index: int
@@ -112,6 +122,8 @@ class TaskRecord(NamedTuple):
     label: str
     state: State
     reason: str | None = None
+    patch: tuple[FrameRange, ...] = ()
+    """For a video task: the ranges to encode again. Empty when there is no patch."""
 
 
 class JobRecord(NamedTuple):

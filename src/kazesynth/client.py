@@ -8,7 +8,7 @@ import asyncio
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Final, Literal, Protocol, Self, overload
 
@@ -25,7 +25,7 @@ from .control import (
 )
 from .exception import DaemonError
 from .jobfile import spec_to_json
-from .model import JobSpec, OnFailure, State
+from .model import FrameRange, JobSpec, OnFailure, State
 from .paths import Paths
 from .scheduler import JobChanged, JobPaused, SchedulerEvent
 
@@ -190,6 +190,9 @@ class RemoteScheduler:
 
     async def continue_job(self, job_id: int) -> None:
         await self._request("continue_job", job_id=job_id)
+
+    async def patch_job(self, job_id: int, ranges: Sequence[FrameRange]) -> None:
+        await self._request("patch_job", job_id=job_id, ranges=[list(frames) for frames in ranges])
 
     async def cancel_job(self, job_id: int) -> None:
         await self._request("cancel_job", job_id=job_id)

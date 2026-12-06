@@ -18,7 +18,7 @@ from kazesynth.config import Settings
 from kazesynth.control import CONTROL_VERSION, HOST, LINE_LIMIT, decode, encode, read_info
 from kazesynth.exception import AlreadyRunningError, DaemonError
 from kazesynth.lock import InstanceLock
-from kazesynth.model import EncoderSettings, JobSpec, OnFailure, State, TrackSpec
+from kazesynth.model import EncoderSettings, FrameRange, JobSpec, OnFailure, State, TrackSpec
 from kazesynth.paths import Paths
 from kazesynth.scheduler import CLOSED_REASON, JobChanged, JobPaused, QueueChanged, TaskChanged
 from kazesynth.server import serve_jobs
@@ -86,6 +86,10 @@ async def test_requests_and_events(host: Paths, tmp_path: Path) -> None:
         await client.retry_job(999)
     with pytest.raises(ValueError, match="is not failed or cancelled"):
         await client.continue_job(999)
+    with pytest.raises(ValueError, match="The range 9-5 must have 0 <= start <= end"):
+        await client.patch_job(job_id, [FrameRange(9, 5)])
+    with pytest.raises(ValueError, match="its video is not encoded yet"):
+        await client.patch_job(job_id, [FrameRange(5, 9)])
     await client.update_queue("default", concurrency=2, on_failure=OnFailure.CONTINUE)
     await client.remove_job(job_id)
 

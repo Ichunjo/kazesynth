@@ -70,6 +70,7 @@ kaze jobs
 kaze cancel 3
 kaze retry 3                # done tasks are skipped
 kaze continue 3             # like retry, but keeps the video already encoded
+kaze patch 3 1200-1450      # encode frames 1200 to 1450 again, then mux again
 kaze stop                   # stop the process that runs jobs
 ```
 
@@ -240,3 +241,19 @@ Both work on cancelled and failed jobs, and on jobs stopped when Kazé closed.
 - Audio tasks and the mux start again from the beginning.
 - The join writes a new copy of the video before it replaces the output. You need that much free disk space.
 - A retry, or a change to the job, encodes again from frame 0 and deletes the old parts.
+
+## Patch frames of a finished encode
+
+A patch encodes a few frame ranges of a job again, then runs the mux again.
+You can use it to fix a short part of a long encode. Change the script, then patch the frames that changed.
+
+```bash
+kaze patch 3 1200-1450 30000-30200   # P in the TUI
+```
+
+- `end` is the last frame, as in `KAZE_ZONES`. `1200` alone is one frame.
+- Each range grows to the IDR frames around it. The task log shows the frames that Kazé encodes again.
+- The video changes only when the whole patch succeeds. Retry or continue runs a failed patch again.
+- Patch has the same limits as continue.
+  It also needs the encoded video file, so it does not work with `keep_intermediates = false`.
+- The script must keep the same number of frames.

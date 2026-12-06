@@ -115,3 +115,16 @@ def test_shift_zones() -> None:
         Zone(start=0, end=10, option="q", value=20),
         Zone(start=20, end=30, option="b", value=2.0),
     ]
+
+
+def test_shift_zones_with_an_end_cuts_them_to_the_range() -> None:
+    zones = [
+        Zone(start=0, end=9, option="b", value=0.5),
+        Zone(start=15, end=30, option="q", value=20),
+        Zone(start=40, end=50, option="b", value=2.0),
+    ]
+    assert shift_zones(zones, 5, 40) == [
+        Zone(start=0, end=4, option="b", value=0.5),
+        Zone(start=10, end=25, option="q", value=20),
+    ], "frame 40 is the first frame after the range, so the last zone is out"
+    assert shift_zones(zones, 20, 25) == [Zone(start=0, end=4, option="q", value=20)]

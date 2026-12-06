@@ -7,8 +7,9 @@ Helpers that tests import by name live here; fixtures live in ``conftest.py``.
 from __future__ import annotations
 
 import asyncio
+import re
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import ClassVar, override
 
@@ -141,6 +142,23 @@ def h264_stream(frames: int, keyint: int) -> bytes:
             stream += nal(b"\x41", b"\x9a")
         stream += f"{frame:08x}".encode("ascii")
     return stream
+
+
+def payloads(stream: bytes) -> list[int]:
+    """The frame numbers that ``h264_stream`` and ``fake_encoder.py`` write after each slice."""
+    return [int(number, 16) for number in re.findall(rb"\x00\x00\x01(?:\x65\x88|\x41\x9a)([0-9a-f]{8})", stream)]
+
+
+Y4M_WIDTH, Y4M_HEIGHT = 128, 96  # x265 refuses smaller frames
+
+
+def flat_y4m(lumas: Iterable[int]) -> bytes:
+    """A Y4M clip for real encoders: one flat frame for each luma value."""
+    size = Y4M_WIDTH * Y4M_HEIGHT
+    data = bytearray(f"YUV4MPEG2 W{Y4M_WIDTH} H{Y4M_HEIGHT} F24:1 Ip A1:1 C420jpeg\n".encode("ascii"))
+    for luma in lumas:
+        data += b"FRAME\n" + bytes([luma]) * size + bytes([128]) * (size // 2)
+    return bytes(data)
 
 
 def slow_spec(vs_python: Path, out: Path, name: str = "slow") -> JobSpec:

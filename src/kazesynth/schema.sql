@@ -22,6 +22,7 @@ CREATE TABLE tasks (
     label TEXT NOT NULL,
     state TEXT NOT NULL,
     reason TEXT,
+    patch TEXT, -- JSON [[start, end], ...]: frame ranges of a video task to encode again
     PRIMARY KEY (job_id, idx)
 );
 

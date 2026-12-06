@@ -35,7 +35,7 @@ from .control import (
 from .exception import AlreadyRunningError, ConfigError
 from .jobfile import spec_from_json
 from .lock import InstanceLock
-from .model import JobSpec, OnFailure, State
+from .model import FrameRange, JobSpec, OnFailure, State
 from .paths import Paths
 from .runner import MuxProgress, Progress
 from .scheduler import JobChanged, JobPaused, Scheduler, SchedulerEvent, TaskChanged, TaskOutput
@@ -223,6 +223,9 @@ class JobServer:
                 scheduler.retry_job(int(request["job_id"]))
             case "continue_job":
                 scheduler.continue_job(int(request["job_id"]))
+            case "patch_job":
+                ranges = [FrameRange(int(start), int(end)) for start, end in request["ranges"]]
+                scheduler.patch_job(int(request["job_id"]), ranges)
             case "cancel_job":
                 await scheduler.cancel_job(int(request["job_id"]))
             case "pause_job":

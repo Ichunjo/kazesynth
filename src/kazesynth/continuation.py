@@ -30,27 +30,28 @@ class Plan(NamedTuple):
     """The file the encoder writes."""
 
 
-def part_path(output: Path, number: int) -> Path:
-    return output.with_name(f"{output.stem}.part{number}{output.suffix}")
+def part_path(output: Path, number: int, name: str = "part") -> Path:
+    """The file of part ``number``. A patch names its pieces ``patch``."""
+    return output.with_name(f"{output.stem}.{name}{number}{output.suffix}")
 
 
-def existing_parts(output: Path) -> list[Path]:
+def existing_parts(output: Path, name: str = "part") -> list[Path]:
     """The part files of an output, from part 1 up to the first missing number."""
     parts: list[Path] = []
     for number in itertools.count(1):
-        path = part_path(output, number)
+        path = part_path(output, number, name)
         if not path.exists():
             return parts
         parts.append(path)
     return parts
 
 
-def remove_parts(output: Path, keep: int = 0) -> None:
+def remove_parts(output: Path, keep: int = 0, name: str = "part") -> None:
     """
     Delete the part files after the first ``keep``.
     The highest number goes first, so the parts left always start at 1 with no gap.
     """
-    for path in reversed(existing_parts(output)[keep:]):
+    for path in reversed(existing_parts(output, name)[keep:]):
         path.unlink()
 
 
@@ -87,12 +88,21 @@ def continued_node(node: VideoNodeInfo, start: int) -> VideoNodeInfo:
     return continued
 
 
-def shift_zones(zones: Sequence[Zone], start: int) -> list[Zone]:
-    """Move zones back by ``start`` frames. Zones that end before it are dropped."""
+def shift_zones(zones: Sequence[Zone], start: int, end: int | None = None) -> list[Zone]:
+    """
+    Keep the zones of the frames from ``start`` to ``end`` (the frame after the last one, or the end of the clip).
+    Move them back by ``start`` frames and cut them to that range.
+    """
+    last = None if end is None else end - 1 - start
     return [
-        Zone(start=max(zone["start"] - start, 0), end=zone["end"] - start, option=zone["option"], value=zone["value"])
+        Zone(
+            start=max(zone["start"] - start, 0),
+            end=zone["end"] - start if last is None else min(zone["end"] - start, last),
+            option=zone["option"],
+            value=zone["value"],
+        )
         for zone in zones
-        if zone["end"] >= start
+        if zone["end"] >= start and (end is None or zone["start"] < end)
     ]
 
 
@@ -114,7 +124,7 @@ def finish(output: Path, plan: Plan, codec: Codec, total: int) -> None:
     with (joining := output.with_name(f"{output.name}.joining")).open("wb") as out:
         for segment in plan.segments:
             with segment.path.open("rb") as file:
-                _copy_bytes(file, out, segment.end)
+                copy_bytes(file, out, segment.end)
         with plan.target.open("rb") as file:
             shutil.copyfileobj(file, out, CHUNK)
 
@@ -122,7 +132,8 @@ def finish(output: Path, plan: Plan, codec: Codec, total: int) -> None:
     remove_parts(output)
 
 
-def _copy_bytes(source: BinaryIO, destination: BinaryIO, count: int) -> None:
+def copy_bytes(source: BinaryIO, destination: BinaryIO, count: int) -> None:
+    """Copy ``count`` bytes from the current position of ``source``."""
     left = count
     while left > 0:
         chunk = source.read(min(CHUNK, left))

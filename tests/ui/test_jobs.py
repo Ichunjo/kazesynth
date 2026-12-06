@@ -13,11 +13,11 @@ from textual.widgets import DataTable, Input, ProgressBar, Static
 
 from kazesynth.config import Settings
 from kazesynth.jobfile import load_job_file
-from kazesynth.model import EncoderSettings, JobSpec, OnFailure, State, TaskKind, TrackSpec
+from kazesynth.model import EncoderSettings, FrameRange, JobSpec, OnFailure, State, TaskKind, TrackSpec
 from kazesynth.paths import Paths
 from kazesynth.runner import Progress
 from kazesynth.scheduler import JobChanged, JobPaused, TaskChanged, TaskOutput
-from kazesynth.ui.dialogs import ConfirmDialog
+from kazesynth.ui.dialogs import ConfirmDialog, PromptDialog
 from kazesynth.ui.screens.jobs import JobDetailScreen, JobsScreen, TaskLog
 from kazesynth.ui.screens.queues import QueuesScreen
 
@@ -168,6 +168,47 @@ async def test_continue_a_cancelled_job(paths: Paths, tmp_path: Path, worker: Pa
         await pilot.press("R")
         await wait_for(pilot, lambda: job_state() == State.PENDING)
     assert app.store.tasks(job_id)[0].state == State.CANCELLED, "the stopped video task waits to continue"
+
+
+async def test_patch_a_done_job(paths: Paths, tmp_path: Path, worker: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app = make_app(paths, worker)
+    app.store.ensure_queue("hold", on_failure=OnFailure.STOP)
+    app.store.update_queue("hold", paused=True)  # the job must stay pending
+    (tmp_path / "v.264").write_bytes(b"")
+    spec = JobSpec(
+        name="job",
+        script=tmp_path / "a.vpy",
+        tracks=(TrackSpec(node=0, encoder=EncoderSettings("fake-video"), output=tmp_path / "v.264"),),
+    )
+    job_id = app.store.add_job("hold", spec, [(TaskKind.VIDEO, "video")])
+    app.store.set_task_state(job_id, 0, State.DONE)
+    app.store.set_job_state(job_id, State.DONE)
+    messages = notifications(app, monkeypatch)
+
+    def job_state() -> State | None:
+        job = app.store.get_job(job_id)
+        return None if job is None else job.state
+
+    async with app.run_test(size=SIZE) as pilot:
+
+        async def patch(text: str) -> None:
+            await pilot.press("P")
+            await wait_for(pilot, lambda: isinstance(app.screen, PromptDialog) and bool(app.screen.query("#value")))
+            app.screen.query_one("#value", Input).value = text
+            await pilot.press("enter")
+            await wait_for(pilot, lambda: not isinstance(app.screen, PromptDialog))
+
+        await connected(pilot, app)
+        app.action_show_jobs()
+        await wait_for(pilot, lambda: bool(app.screen.query("#jobs")))
+        await patch("10..20")
+        await wait_for(pilot, lambda: bool(messages))
+        assert "'10..20' is not a frame range" in messages[-1]
+        assert job_state() == State.DONE
+
+        await patch("10-20")
+        await wait_for(pilot, lambda: job_state() == State.PENDING)
+    assert app.store.tasks(job_id)[0].patch == (FrameRange(10, 20),)
 
 
 async def test_save_job_as_file_from_jobs_screen(paths: Paths, tmp_path: Path, worker: Path, vs_python: Path) -> None:

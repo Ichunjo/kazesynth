@@ -12,7 +12,7 @@ from kazesynth.cli import main
 from kazesynth.config import PRESET_KEYS, PROJECT_TEMPLATE, ProjectConfig
 from kazesynth.jobfile import JOB_KEYS, MUX_INPUT_KEYS, MUX_KEYS, TEMPLATE, TRACK_KEYS, load_job_file
 from kazesynth.jobtemplate import expand, template_queue
-from kazesynth.model import EncoderSettings, JobSpec, OnFailure, State, TaskKind, TrackSpec
+from kazesynth.model import EncoderSettings, FrameRange, JobSpec, OnFailure, State, TaskKind, TrackSpec
 from kazesynth.paths import default_paths
 from kazesynth.store import Store
 
@@ -206,6 +206,28 @@ def test_continue(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         job = store.get_job(x264)
         assert job is not None
         assert job.state == State.PENDING
+
+
+def test_patch(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (tmp_path / "a.264").write_bytes(b"")
+    spec = JobSpec(
+        name="job",
+        script=tmp_path / "a.vpy",
+        tracks=(TrackSpec(node=0, encoder=EncoderSettings("x264"), output=tmp_path / "a.264"),),
+    )
+    with Store(default_paths().database, ADAPTERS) as store:
+        store.ensure_queue("default", on_failure=OnFailure.STOP)
+        job_id = store.add_job("default", spec, [(TaskKind.VIDEO, "video")])
+        store.set_task_state(job_id, 0, State.DONE)
+        store.set_job_state(job_id, State.DONE)
+
+    assert main(["patch", str(job_id), "10-20", "50"]) == 0
+    assert f"job {job_id}: pending (frames 10-20, 50 will be encoded again)" in capsys.readouterr().out
+    with Store(default_paths().database, ADAPTERS) as store:
+        assert store.tasks(job_id)[0].patch == (FrameRange(10, 20), FrameRange(50, 50))
+
+    assert main(["patch", str(job_id), "10..20"]) == 1
+    assert "'10..20' is not a frame range" in capsys.readouterr().err
 
 
 PROJECT = """

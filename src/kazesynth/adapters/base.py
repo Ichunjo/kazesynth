@@ -134,7 +134,7 @@ class Adapter(ABC):
         return None
 
     def continue_problem(self, options: Mapping[str, OptionValue], extra_args: Sequence[str]) -> str | None:
-        """Why a stopped encode with these settings cannot continue, or None if it can."""
+        """Why an encode with these settings cannot continue or be patched, or None if it can."""
         return None if self.stream is not None else f"{self.name} encodes cannot continue"
 
     def recommended_options(self) -> dict[str, OptionValue]:

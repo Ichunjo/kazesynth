@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -18,14 +17,24 @@ import pytest
 from kazesynth.adapters import ADAPTERS, Adapter, OptionValue
 from kazesynth.annexb import Codec, scan
 from kazesynth.config import Settings
-from kazesynth.model import EncoderSettings, JobSpec, MuxSpec, OnFailure, State, TaskKind, TrackMeta, TrackSpec
+from kazesynth.model import (
+    EncoderSettings,
+    FrameRange,
+    JobSpec,
+    MuxSpec,
+    OnFailure,
+    State,
+    TaskKind,
+    TrackMeta,
+    TrackSpec,
+)
 from kazesynth.paths import Paths
 from kazesynth.runner import Progress
 from kazesynth.scheduler import CLOSED_REASON, JobPaused, QueueChanged, Scheduler, TaskOutput, plan_tasks
 from kazesynth.store import CONTINUE_REASON, Store
 from kazesynth_worker.protocol import NodeInfo
 
-from .helpers import FAKES, LONG, PATTERNS, ZONES, FakeAdapter, SchedulerRecorder, slow_spec
+from .helpers import FAKES, LONG, PATTERNS, ZONES, FakeAdapter, SchedulerRecorder, payloads, slow_spec
 
 
 class Harness(SchedulerRecorder):
@@ -256,11 +265,6 @@ def _annexb_spec(vs_python: Path, out: Path, frames: int) -> JobSpec:
     )
 
 
-def _payloads(stream: bytes) -> list[int]:
-    """The frame numbers that fake_encoder.py writes after each slice."""
-    return [int(number, 16) for number in re.findall(rb"\x00\x00\x01(?:\x65\x88|\x41\x9a)([0-9a-f]{8})", stream)]
-
-
 async def test_continue_encodes_only_the_rest(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
     h = Harness(paths, worker, Settings())
     out = tmp_path / "out"
@@ -287,7 +291,7 @@ async def test_continue_encodes_only_the_rest(vs_python: Path, worker: Path, pat
     assert frames[0] >= start, "progress counts from frame 0 of the clip"
     assert frames[-1] == 600
     # The first run wrote frames 0 to start - 1. The continue wrote the rest, numbered from 0.
-    assert _payloads((out / "v.264").read_bytes()) == [*range(start), *range(600 - start)]
+    assert payloads((out / "v.264").read_bytes()) == [*range(start), *range(600 - start)]
     assert sorted(path.name for path in out.iterdir()) == ["v.264"]
 
 
@@ -326,6 +330,106 @@ async def test_continue_checks_the_job_and_its_stopped_video_tasks(worker: Path,
     h.store.set_task_state(job_id, 1, State.CANCELLED)
     with pytest.raises(ValueError, match=r"cannot continue: fake-video encodes cannot continue\. Retry it instead"):
         h.scheduler.continue_job(job_id)
+
+
+def _patch_spec(vs_python: Path, out: Path, video_options: dict[str, OptionValue] | None = None) -> JobSpec:
+    """100 frames: a fake H.264 stream with an IDR every 10 frames, and audio."""
+    options: dict[str, OptionValue] = {"annexb-keyint": 10, **(video_options or {})}
+    return JobSpec(
+        name="patch",
+        script=PATTERNS,
+        python=vs_python,
+        script_args={"width": "64", "height": "48", "frames": "100"},
+        tracks=(
+            TrackSpec(node=0, encoder=EncoderSettings("fake-video", options=options), output=out / "v.264"),
+            TrackSpec(node=1, encoder=EncoderSettings("fake-audio"), output=out / "a.bin"),
+        ),
+    )
+
+
+async def test_patch_encodes_only_the_ranges_again(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
+    h = Harness(paths, worker, Settings())
+    out = tmp_path / "out"
+    job_id = h.scheduler.add_job(_patch_spec(vs_python, out))
+    await h.run()
+    assert h.job_states(job_id)[-1] == State.DONE
+    (out / "a.bin").write_text("done before the patch")
+
+    h.events.clear()
+    h.scheduler.patch_job(job_id, [FrameRange(15, 25), FrameRange(70, 70)])
+    video = h.store.tasks(job_id)[1]
+    assert (video.state, video.reason) == (State.PENDING, "Patches frames 15-25, 70")
+    await h.run()
+
+    assert h.job_states(job_id)[-1] == State.DONE
+    assert h.task_runs(job_id) == [1], "done audio is kept"
+    assert (out / "a.bin").read_text() == "done before the patch"
+    # The fake encoder numbers the frames of each piece from 0.
+    pieces = [*range(10), *range(20), *range(30, 70), *range(10), *range(80, 100)]
+    assert payloads((out / "v.264").read_bytes()) == pieces
+    assert sorted(path.name for path in out.iterdir()) == ["a.bin", "v.264"]
+    assert h.store.tasks(job_id)[1].patch == ()
+    assert h.frames(job_id)[-1] == 30, "progress counts the frames of all the pieces"
+
+    log = (paths.logs / f"job-{job_id}" / "task-1.log").read_text(encoding="utf-8")
+    assert "=== patch: frames 15-25, 70 grow to the IDR frames around them: 10-29, 70-79 (30 of 100 frames)" in log
+    assert "=== patch: piece 2/2, frames 70-79, into v.patch2.264" in log
+
+
+async def test_a_failed_patch_keeps_the_video_and_runs_again_on_retry(
+    vs_python: Path, worker: Path, paths: Paths, tmp_path: Path
+) -> None:
+    h = Harness(paths, worker, Settings(on_failure=OnFailure.CONTINUE))
+    out = tmp_path / "out"
+    marker = tmp_path / "fail"
+    job_id = h.scheduler.add_job(_patch_spec(vs_python, out, {"fail-if-exists": str(marker)}))
+    await h.run()
+    encoded = (out / "v.264").read_bytes()
+
+    marker.touch()
+    h.scheduler.patch_job(job_id, [FrameRange(42, 42)])
+    await h.run()
+    assert h.job_states(job_id)[-1] == State.FAILED
+    assert (out / "v.264").read_bytes() == encoded, "the video changes only when every piece is done"
+    assert h.store.tasks(job_id)[1].patch == (FrameRange(42, 42),)
+
+    marker.unlink()
+    h.scheduler.retry_job(job_id)
+    await h.run()
+    assert h.job_states(job_id)[-1] == State.DONE
+    assert payloads((out / "v.264").read_bytes()) == [*range(40), *range(10), *range(50, 100)]
+
+
+async def test_patch_job_checks_the_job(worker: Path, paths: Paths, tmp_path: Path) -> None:
+    class NoStreamVideo(FakeAdapter):
+        name = "fake-video"
+
+    out = tmp_path / "out"
+    h = Harness(paths, worker, Settings())
+    job_id = h.scheduler.add_job(_patch_spec(tmp_path / "python", out))
+    with pytest.raises(ValueError, match="Give at least one frame range"):
+        h.scheduler.patch_job(job_id, [])
+    with pytest.raises(ValueError, match="is not done, failed or cancelled"):
+        h.scheduler.patch_job(job_id, [FrameRange(5, 5)])
+
+    h.store.set_job_state(job_id, State.FAILED)
+    h.store.set_task_state(job_id, 0, State.DONE)
+    h.store.set_task_state(job_id, 1, State.FAILED)
+    with pytest.raises(ValueError, match=r"its video is not encoded yet\. Retry or continue it"):
+        h.scheduler.patch_job(job_id, [FrameRange(5, 5)])
+
+    h.store.set_task_state(job_id, 1, State.DONE)
+    with pytest.raises(ValueError, match=r"v\.264 does not exist\. The mux deletes it when keep_intermediates"):
+        h.scheduler.patch_job(job_id, [FrameRange(5, 5)])
+
+    out.mkdir()
+    (out / "v.264").write_bytes(b"")
+    no_stream = Harness(paths, worker, Settings(), {**FAKES, "fake-video": NoStreamVideo()})
+    with pytest.raises(ValueError, match="cannot be patched: fake-video encodes cannot continue"):
+        no_stream.scheduler.patch_job(job_id, [FrameRange(5, 5)])
+
+    h.scheduler.patch_job(job_id, [FrameRange(5, 5)])
+    assert [t.state for t in h.store.tasks(job_id)] == [State.DONE, State.PENDING]
 
 
 async def test_keep_alive_holds_an_idle_scheduler(worker: Path, paths: Paths) -> None:
@@ -399,6 +503,44 @@ async def test_real_encode_and_mux(vs_python: Path, worker: Path, paths: Paths, 
     assert tracks[0]["properties"]["default_duration"] == 41708333
     assert [a["file_name"] for a in info["attachments"]] == ["Main.ttf", "Signs.ttf"]
     assert info["chapters"] == [{"num_entries": 1}]
+
+
+@pytest.mark.skipif(
+    not all(shutil.which(tool) for tool in ("x264", "flac", "mkvmerge")), reason="needs x264, flac and mkvmerge"
+)
+async def test_real_patch_and_mux(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    video = EncoderSettings("x264", options={"preset": "ultrafast", "keyint": "20"}, extra_args=("--scenecut", "0"))
+    spec = JobSpec(
+        name="real",
+        script=PATTERNS,
+        python=vs_python,
+        script_args={"width": "64", "height": "48", "frames": "60"},
+        tracks=(
+            TrackSpec(node=0, encoder=video, output=out / "v.264"),
+            TrackSpec(node=1, encoder=EncoderSettings("flac"), output=out / "a.flac"),
+        ),
+        mux=MuxSpec(output=out / "real.mkv"),
+    )
+    h = Harness(paths, worker, Settings(), ADAPTERS)
+    job_id = h.scheduler.add_job(spec)
+    await h.run()
+    assert h.job_states(job_id)[-1] == State.DONE
+
+    (out / "real.mkv").unlink()
+    h.events.clear()
+    h.scheduler.patch_job(job_id, [FrameRange(25, 30)])
+    await h.run()
+
+    job = h.store.get_job(job_id)
+    assert job is not None
+    assert job.state == State.DONE, job.reason
+    assert h.task_runs(job_id) == [1, 2], "the video and the mux run again, not the audio"
+    log = (paths.logs / f"job-{job_id}" / "task-1.log").read_text(encoding="utf-8")
+    assert "grow to the IDR frames around them: 20-39 (20 of 60 frames)" in log
+    patched = scan(out / "v.264", Codec.H264)
+    assert (patched.frames, tuple(cut.frame for cut in patched.cuts)) == (60, (20, 40))
+    assert (out / "real.mkv").exists()
 
 
 async def test_replace_job(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
