@@ -130,7 +130,7 @@ dev = [
     { name = "vapoursynth", specifier = ">=82" },
     { name = "vsstubs", specifier = ">=3.0.1" },
 ]
-docs = [{ name = "zensical", specifier = ">=0.1.5" }]
+docs = [{ name = "zensical", specifier = "==0.1.5" }]
 
 [[package]]
 name = "linkify-it-py"
