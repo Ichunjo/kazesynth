@@ -246,47 +246,66 @@ def _jobs() -> list[tuple[str, str]]:
         return [(job.spec.name, job.queue) for job in store.list_jobs()]
 
 
-def test_add_job_template(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    (tmp_path / "kaze.toml").write_text(PROJECT, encoding="utf-8")
+def test_add(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     (tmp_path / "movie.toml").write_text('script = "movie.py"\n[[track]]\nnode = 0\ntool = "flac"\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["add", "movie.toml", "--queue", "night"]) == 0
+    assert "movie (movie.toml) added to queue night" in capsys.readouterr().out
+    assert _jobs() == [("movie", "night")]
+
+
+def test_add_refuses_a_template_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "kaze.toml").write_text(PROJECT, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["add", "show"]) == 1
+    assert "'show' is not a file. Job templates go through `kaze batch`" in capsys.readouterr().err
+    assert _jobs() == []
+
+
+def test_batch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    (tmp_path / "kaze.toml").write_text(PROJECT, encoding="utf-8")
     (tmp_path / "03.py").write_text("", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
 
-    assert main(["add", "show", "ep=01..02", "movie.toml", "show"]) == 0
+    assert main(["batch", "show", "ep=01..02"]) == 0
     assert "Show - 01 (template show) added to queue night" in capsys.readouterr().out
+    assert main(["batch", "show"]) == 0
     assert _jobs() == [
         ("Show - 01", "night"),
         ("Show - 02", "night"),
-        ("movie", "default"),
         ("Show - 03", "night"),  # found from the files
     ]
 
-    assert main(["add", "show", "ep=04", "--queue", "day"]) == 0
+    assert main(["batch", "show", "ep=04", "--queue", "day"]) == 0
     assert _jobs()[-1] == ("Show - 04", "day"), "--queue wins over the queue of the template"
 
 
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (["movie"], r"'movie' is not a job file, and .*kaze.toml has no job template with that name \(known: show\)"),
-        (["ep=01"], "'ep=01' is not a file, and it does not come after a job template name"),
+        (["movie"], r"kaze.toml: no job template 'movie' \(known: show\)"),
         (["show", "ep=01", "ep=02"], "ep is given twice"),
+        (["show", "01..03"], "expected key=values"),
     ],
 )
-def test_add_bad_job_template(
+def test_batch_errors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], args: list[str], message: str
 ) -> None:
     (tmp_path / "kaze.toml").write_text(PROJECT, encoding="utf-8")
     monkeypatch.chdir(tmp_path)
 
-    assert main(["add", *args]) == 1
+    assert main(["batch", *args]) == 1
     assert re.search(message, capsys.readouterr().err)
     assert _jobs() == []
 
 
-def test_add_without_a_project(
+def test_batch_without_a_project(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    assert main(["add", "show"]) == 1
-    assert "'show' is not a job file, and there is no project file here" in capsys.readouterr().err
+    assert main(["batch", "show"]) == 1
+    assert "there is no kaze.toml or pyproject.toml with [tool.kaze]" in capsys.readouterr().err

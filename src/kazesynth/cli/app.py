@@ -4,6 +4,7 @@ from ..config import ConfigError
 from ..exception import AlreadyRunningError, DaemonError
 from ..workerio import WorkerError
 from .cmd.add import add
+from .cmd.batch import batch
 from .cmd.cancel import cancel
 from .cmd.continue_ import continue_
 from .cmd.daemon import daemon
@@ -32,7 +33,24 @@ app = App(
 )
 
 app.default(tui)
-for cmd in (add, run, stop, jobs, retry, patch, cancel, remove, export, template, queue, env, probe, encode, continue_):
+for cmd in (
+    add,
+    batch,
+    run,
+    stop,
+    jobs,
+    retry,
+    patch,
+    cancel,
+    remove,
+    export,
+    template,
+    queue,
+    env,
+    probe,
+    encode,
+    continue_,
+):
     app.command(cmd)
 app.command(daemon, name="daemon", show=False)  # started by the TUI and `kaze run --background`
 

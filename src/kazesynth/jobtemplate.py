@@ -117,7 +117,8 @@ def expand(
     Make the jobs of one template of ``project``.
 
     Without ``assignments``, the values are found from files (see ``find_values``).
-    A key with one value gives that value to every job.
+    Only one key may have several values, and there is one job for each of them.
+    The other keys give their one value to every job.
     Relative paths start at the folder of the project file.
     """
     template = project.jobs.get(name)
@@ -157,12 +158,11 @@ def _rows(template: Table, assignments: Mapping[str, Sequence[str]]) -> list[dic
     if missing:
         raise ConfigError(f"{template.where}: give values for {', '.join(missing)}, like {missing[0]}=01..12")
 
-    lengths = {len(values) for values in assignments.values() if len(values) != 1}
-    if len(lengths) > 1:
-        counts = ", ".join(f"{key}: {len(values)}" for key, values in assignments.items())
-        raise ConfigError(f"the keys have different numbers of values ({counts})")
+    several = [key for key, values in assignments.items() if len(values) > 1]
+    if len(several) > 1:
+        raise ConfigError(f"{' and '.join(several)} have several values, but only one key can")
 
-    count = lengths.pop() if lengths else 1
+    count = max(len(values) for values in assignments.values())
     return [
         {key: values[index] if len(values) > 1 else values[0] for key, values in assignments.items()}
         for index in range(count)

@@ -2,32 +2,32 @@ from rich.text import Text
 
 from ...client import RemoteScheduler
 from ...server import serve_jobs
-from ..helpers import Context, LoadedJob, Printer, load_jobs
+from ..helpers import Context, LoadedJob, Printer, load_job_files
 
 
-async def run(*items: str, queue: str | None = None, background: bool = False) -> int:
+async def run(*files: str, queue: str | None = None, background: bool = False) -> int:
     """
     Run queued jobs until nothing more can run.
 
     `kaze template FILE` writes a job file with comments to start from.
+    To run the jobs of a job template, add them with `kaze batch` first.
 
     ```bash
     kaze run                # run the jobs already queued
     kaze run ep01.toml      # add a job, then run the queue
-    kaze run show ep=01..12 # add the jobs of the job template "show", then run the queue
     kaze run --background   # run them in the background; you can close the terminal
     ```
 
     While it runs, the TUI and `kaze stop` can talk to it.
 
     Args:
-        items: Job files (TOML), or job template names followed by their key=values, to add before the run. Optional.
-        queue: Queue for the added jobs. Default: the queue of the template, then the default queue.
+        files: Job files (TOML) to add before the run. Optional.
+        queue: Queue for the added jobs. Default: the default queue.
         background: Run the jobs in a background process, which exits when nothing more can run.
             If a Kazé process is already running jobs, the jobs are added to it.
     """
     ctx = Context.get()
-    jobs = load_jobs(ctx, items, queue)
+    jobs = load_job_files(ctx, files, queue)
     if background:
         return await _run_in_background(ctx, jobs)
 

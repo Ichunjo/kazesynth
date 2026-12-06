@@ -148,7 +148,7 @@ def test_a_template_without_placeholders_makes_one_job(tmp_path: Path) -> None:
     ("assignments", "message"),
     [
         ({"ep": ["01"], "ver": ["v1"], "epp": ["01"]}, "has no placeholder epp"),
-        ({"ep": ["01", "02"], "ver": ["a", "b", "c"]}, r"different numbers of values \(ep: 2, ver: 3\)"),
+        ({"ep": ["01", "02"], "ver": ["a", "b"]}, "ep and ver have several values, but only one key can"),
         ({"ver": ["v2"]}, "give values for ep, like ep=01..12"),
     ],
 )

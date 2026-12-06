@@ -16,7 +16,7 @@ from ..jobtemplate import expand, parse_assignments, template_queue
 from ..model import EncoderSettings, JobSpec, State
 from ..paths import Paths, default_paths
 from ..runner import LogLine, MuxProgress, Progress, RunEvent
-from ..scheduler import JobChanged, JobPaused, QueueChanged, SchedulerEvent, TaskChanged, TaskOutput
+from ..scheduler import JobChanged, JobPaused, QueueChanged, Scheduler, SchedulerEvent, TaskChanged, TaskOutput
 from ..store import Store
 from ..tools import missing_tools
 from ..workerio import WorkerError
@@ -62,51 +62,50 @@ class LoadedJob(NamedTuple):
     queue: str
 
 
-def load_jobs(context: Context, items: Sequence[str], queue: str | None) -> list[LoadedJob]:
-    """
-    Load job files and job templates, in order, and warn about tools that cannot be found.
-
-    - An item that is a file is a job file.
-    - Any other item is the name of a job template of the project of the current folder.
-    - The ``key=values`` items after a template name are its values.
-    - The queue is ``queue``, then the queue of the template, then the default queue.
-    """
-    entries: list[tuple[str, list[str] | None]] = []  # an item, and the key=values of a template
-    for item in items:
-        if Path(item).is_file():
-            entries.append((item, None))
-            continue
-        if "=" not in item:
-            entries.append((item, []))
-            continue
-        assignments = entries[-1][1] if entries else None
-        if assignments is None:
-            raise ConfigError(f"{item!r} is not a file, and it does not come after a job template name")
-        assignments.append(item)
-
-    project: ProjectConfig | None = None
+def load_job_files(context: Context, files: Sequence[str], queue: str | None) -> list[LoadedJob]:
+    """Load job files, and warn about tools that cannot be found. The queue is ``queue``, then the default queue."""
     jobs: list[LoadedJob] = []
-    for item, assignments in entries:
-        if assignments is None:
-            spec = load_job_file(Path(item), context.presets, ADAPTERS)
-            jobs.append(LoadedJob(item, spec, queue or "default"))
-            continue
+    for item in files:
+        path = Path(item)
+        if not path.is_file():
+            raise ConfigError(f"{item!r} is not a file. Job templates go through `kaze batch`")
+        jobs.append(LoadedJob(item, load_job_file(path, context.presets, ADAPTERS), queue or "default"))
 
-        project = project or ProjectConfig.find(Path.cwd(), context.presets)
-        if project is None or item not in project.jobs:
-            where = f"{project.path} has no job template with that name" if project else "there is no project file here"
-            known = f" (known: {', '.join(sorted(project.jobs))})" if project and project.jobs else ""
-            raise ConfigError(f"{item!r} is not a job file, and {where}{known}")
-
-        specs = expand(project, item, parse_assignments(assignments), context.presets, ADAPTERS)
-        job_queue = queue or template_queue(project.jobs[item]) or "default"
-        jobs.extend(LoadedJob(f"template {item}", spec, job_queue) for spec in specs)
-
-    for job in jobs:
-        missing = missing_tools(job.spec, context.settings, ADAPTERS)
-        if missing:
-            warning(f"{job.source}: not found: {', '.join(missing)}. The job will fail.")
+    _warn_missing_tools(context, jobs)
     return jobs
+
+
+def load_template_jobs(context: Context, name: str, values: Sequence[str], queue: str | None) -> list[LoadedJob]:
+    """
+    Make the jobs of a job template of the project of the current folder, and warn about tools that cannot be found.
+
+    ``values`` are ``key=values`` items. Without them, the values are found from files.
+    The queue is ``queue``, then the queue of the template, then the default queue.
+    """
+    project = ProjectConfig.find(Path.cwd(), context.presets)
+    if project is None:
+        raise ConfigError("there is no kaze.toml or pyproject.toml with [tool.kaze] in this folder or its parents")
+
+    specs = expand(project, name, parse_assignments(values), context.presets, ADAPTERS)
+    job_queue = queue or template_queue(project.jobs[name]) or "default"
+    jobs = [LoadedJob(f"template {name}", spec, job_queue) for spec in specs]
+    _warn_missing_tools(context, jobs)
+    return jobs
+
+
+def queue_jobs(context: Context, jobs: Sequence[LoadedJob]) -> None:
+    """Add jobs to their queues, and print one line for each."""
+    with context.store() as db:
+        scheduler = Scheduler(db, context.settings, context.paths, context.worker)
+        for job in jobs:
+            job_id = scheduler.add_job(job.spec, job.queue)
+            print(f"job {job_id}: {job.spec.name} ({job.source}) added to queue {job.queue}")
+
+
+def _warn_missing_tools(context: Context, jobs: Sequence[LoadedJob]) -> None:
+    for job in jobs:
+        if missing := missing_tools(job.spec, context.settings, ADAPTERS):
+            warning(f"{job.source}: not found: {', '.join(missing)}. The job will fail.")
 
 
 def resolve_python(script: Path, python: Path | None) -> Path:

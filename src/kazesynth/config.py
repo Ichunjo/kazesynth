@@ -221,6 +221,9 @@ def parse_option_value(text: str) -> OptionValue:
     return number if str(number) == text else text
 
 
+SETTINGS_KEYS = {"theme", "default_python", "on_failure", "max_parallel_jobs", "tools"}
+
+
 class Settings(NamedTuple):
     default_python: Path | None = None
     on_failure: OnFailure = OnFailure.STOP
@@ -257,7 +260,7 @@ class Settings(NamedTuple):
             return cls()
 
         table = Table.load(path)
-        table.check_keys({"theme", "default_python", "on_failure", "max_parallel_jobs", "tools"})
+        table.check_keys(SETTINGS_KEYS)
         default_python = table.string_or_none("default_python")
 
         try:
@@ -313,7 +316,7 @@ options = { preset = "slower", crf = 15 }
 # options = { crf = 20 }
 
 # A job template: a job file with {placeholders} in its strings, and an optional queue.
-# "kaze add show ep=01..12" makes 12 jobs.
+# "kaze batch show ep=01..12" makes 12 jobs.
 # Without values, Kazé finds them from the files that match script.
 [jobs.show]
 # name = "Show - {ep}"                 # Default: the template name and the values, like show_01.
