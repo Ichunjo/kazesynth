@@ -1,14 +1,15 @@
-import sys
 from pathlib import Path
 from typing import Annotated
 
 from cyclopts import Parameter
+from rich.text import Text
 
 from ...adapters import ADAPTERS, OptionValue
 from ...config import parse_option_value
 from ...model import NodeRef
 from ...runner import EncodeRun, EncodeSpec, Status
 from ...workerio import WorkerError, find_output, format_command, probe
+from ..console import STATE_STYLES, err, styled_state
 from ..helpers import Context, Printer, resolve_python, script_args
 
 
@@ -72,7 +73,7 @@ async def encode(
 
     frames = output_node["num_frames"]
     command = adapter.build_args(found, output, output_node, options=options, extra_args=list(encoder_args))
-    print(f"Encoder command: {format_command(command)}", file=sys.stderr)
+    err.print(f"Encoder command: {format_command(command)}")
 
     spec = EncodeSpec(
         python=script_python,
@@ -84,16 +85,17 @@ async def encode(
         expected_frames=frames,
         script_args=args,
     )
-    printer = Printer()
-    result = await EncodeRun(spec, lambda event: printer.run_event("", event)).run()
-    printer.finish()
+    with Printer() as p:
+        result = await EncodeRun(spec, lambda event: p.run_event("", event)).run()
 
-    print(
-        f"{result.status}: {result.frames_written}/{result.expected_frames} frames in {result.seconds:.2f}s "
-        f"(worker exit {result.worker_exit}, encoder exit {result.encoder_exit})",
-        file=sys.stderr,
+    err.print(
+        Text.assemble(
+            styled_state(result.status),
+            f": {result.frames_written}/{result.expected_frames} frames in {result.seconds:.2f}s "
+            f"(worker exit {result.worker_exit}, encoder exit {result.encoder_exit})",
+        )
     )
     if result.reason:
-        print(result.reason, file=sys.stderr)
+        err.print(Text(result.reason, STATE_STYLES[result.status]))
 
     return 0 if result.status is Status.DONE else 1

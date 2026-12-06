@@ -1,3 +1,5 @@
+from rich.text import Text
+
 from ...client import RemoteScheduler
 from ...server import serve_jobs
 from ..helpers import Context, LoadedJob, Printer, load_jobs
@@ -29,19 +31,18 @@ async def run(*items: str, queue: str | None = None, background: bool = False) -
     if background:
         return await _run_in_background(ctx, jobs)
 
-    printer = Printer()
-    for job in jobs:
-        printer.line(f"{job.spec.name} ({job.source}): queue {job.queue}")
+    with Printer() as p:
+        for job in jobs:
+            p.line(Text.assemble((job.spec.name, "bold"), f" ({job.source}): queue {job.queue}"))
 
-    await serve_jobs(
-        ctx.paths,
-        ctx.settings,
-        ctx.worker,
-        background=False,
-        jobs=[(job.spec, job.queue) for job in jobs],
-        on_event=printer.scheduler_event,
-    )
-    printer.finish()
+        await serve_jobs(
+            ctx.paths,
+            ctx.settings,
+            ctx.worker,
+            background=False,
+            jobs=[(job.spec, job.queue) for job in jobs],
+            on_event=p.scheduler_event,
+        )
     return 0
 
 

@@ -1,6 +1,10 @@
+from rich.text import Text
+
 from ...client import RemoteScheduler
 from ...exception import DaemonError
+from ...model import State
 from ...paths import Paths
+from ..console import out, styled_state
 from ..helpers import Context
 
 
@@ -13,15 +17,18 @@ async def jobs(*, queue: str | None = None) -> int:
         queue: Only list the jobs of this queue.
     """
     ctx = Context.get()
-    print(await _status(ctx.paths))
+    out.print(await _status(ctx.paths))
 
     with ctx.store() as db:
         for job in db.list_jobs(queue):
-            print(f"{job.id:>4}  {job.state:<9}  [{job.queue}]  {job.spec.name}")
+            name = Text(job.spec.name, "bold")
+            out.print(Text.assemble(f"{job.id:>4}  ", styled_state(job.state, 9), f"  [{job.queue}]  ", name))
             for task in db.tasks(job.id):
-                print(f"        {task.index}. {task.state:<9}  {task.kind:<5}  {task.label}")
+                state = styled_state(task.state, 9)
+                out.print(Text.assemble(f"        {task.index}. ", state, f"  {task.kind:<5}  {task.label}"))
             if job.reason:
-                print("        " + job.reason.replace("\n", "\n        "))
+                reason = "        " + job.reason.replace("\n", "\n        ")
+                out.print(Text(reason, "red" if job.state == State.FAILED else ""))
     return 0
 
 

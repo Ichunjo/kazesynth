@@ -1,8 +1,11 @@
-import sys
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple, Self
+
+from rich.console import Console, Group
+from rich.live import Live
+from rich.text import Text
 
 from .. import envs
 from ..adapters import ADAPTERS
@@ -10,7 +13,7 @@ from ..config import ProjectConfig, Settings, load_presets
 from ..exception import ConfigError
 from ..jobfile import load_job_file
 from ..jobtemplate import expand, parse_assignments, template_queue
-from ..model import EncoderSettings, JobSpec
+from ..model import EncoderSettings, JobSpec, State
 from ..paths import Paths, default_paths
 from ..runner import LogLine, MuxProgress, Progress, RunEvent
 from ..scheduler import JobChanged, JobPaused, QueueChanged, SchedulerEvent, TaskChanged, TaskOutput
@@ -18,6 +21,7 @@ from ..store import Store
 from ..tools import missing_tools
 from ..workerio import WorkerError
 from ..workerpkg import worker_path
+from .console import err, styled_state, warning
 
 
 class Context(NamedTuple):
@@ -101,7 +105,7 @@ def load_jobs(context: Context, items: Sequence[str], queue: str | None) -> list
     for job in jobs:
         missing = missing_tools(job.spec, context.settings, ADAPTERS)
         if missing:
-            print(f"warning: {job.source}: not found: {', '.join(missing)}. The job will fail.", file=sys.stderr)
+            warning(f"{job.source}: not found: {', '.join(missing)}. The job will fail.")
     return jobs
 
 
@@ -111,61 +115,94 @@ def resolve_python(script: Path, python: Path | None) -> Path:
     candidates = envs.find_candidates(script)
     if not candidates:
         raise WorkerError(f"No virtual environment found for {script}. Pass --python.")
-    print(f"Using {candidates[0].python} ({candidates[0].source})", file=sys.stderr)
+    err.print(f"Using {candidates[0].python} ({candidates[0].source})")
     return candidates[0].python
 
 
 class Printer:
-    """Prints runner and scheduler events. Progress redraws one line on a terminal."""
+    """Prints runner and scheduler events to stderr."""
 
-    def __init__(self, *, timestamps: bool = False) -> None:
-        self._tty = sys.stderr.isatty()
+    def __init__(self, *, timestamps: bool = False, console: Console = err) -> None:
+        self._console = console
         self._timestamps = timestamps
-        self._progress_shown = False
+        self._progress: dict[str, Text] = {}  # the last progress line of each running task, by label
+        self._live: Live | None = None
 
-    def line(self, text: str) -> None:
-        if self._progress_shown:
-            sys.stderr.write("\r\033[K")
-            self._progress_shown = False
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._progress.clear()
+        self._stop_live()
+
+    def line(self, text: str | Text) -> None:
         if self._timestamps:
-            text = f"{datetime.now().astimezone():%Y-%m-%d %H:%M:%S} {text}"
-        print(text, file=sys.stderr)
+            text = Text.assemble(f"{datetime.now().astimezone():%Y-%m-%d %H:%M:%S} ", text)
+        self._console.print(text)
 
-    def progress(self, text: str) -> None:
-        if self._tty:
-            sys.stderr.write(f"\r\033[K{text}")
-            sys.stderr.flush()
-            self._progress_shown = True
+    def progress(self, label: str, text: Text) -> None:
+        """Show ``text`` as the progress line of ``label``. Only on a terminal."""
+        if not self._console.is_interactive:
+            return
+        text.no_wrap = True
+        text.overflow = "ellipsis"
+        new = label not in self._progress
+        self._progress[label] = text
+        if self._live is None:
+            # stderr is redirected so that other prints go above the progress lines; stdout keeps its data
+            self._live = Live(console=self._console, transient=True, redirect_stdout=False)
+            self._live.start()
+        # Live redraws 4 times a second. A new task shows at once.
+        self._live.update(Group(*self._progress.values()), refresh=new)
 
-    def finish(self) -> None:
-        if self._progress_shown:
-            sys.stderr.write("\n")
-            self._progress_shown = False
-
-    def run_event(self, prefix: str, event: RunEvent) -> None:
+    def run_event(self, label: str, event: RunEvent) -> None:
+        prefix = f"{label} " if label else ""
         match event:
             case LogLine(source=source, text=text):
-                self.line(f"{prefix}[{source}] {text}")
+                self.line(Text(f"{prefix}[{source}] {text}", "dim"))
             case MuxProgress(percent=percent):
-                self.progress(f"{prefix}mux {percent}%")
+                self.progress(label, Text.assemble((prefix, "bold"), f"mux {percent}%"))
             case Progress():
                 percent = 100.0 * event.frame / event.total if event.total else 0.0
-                text = f"{prefix}[{percent:5.1f}%] {event.frame}/{event.total} frames, {event.fps:.2f} fps"
+                text = Text.assemble(
+                    (prefix, "bold"),
+                    (f"[{percent:5.1f}%]", "cyan"),
+                    f" {event.frame}/{event.total} frames, {event.fps:.2f} fps",
+                )
                 if event.encoder is not None and event.encoder.bitrate_kbps is not None:
-                    text += f", {event.encoder.bitrate_kbps:.2f} kb/s"
+                    text.append(f", {event.encoder.bitrate_kbps:.2f} kb/s")
                 if event.eta:
-                    text += f", eta {event.eta}"
-                self.progress(text)
+                    text.append(f", eta {event.eta}")
+                self.progress(label, text)
 
     def scheduler_event(self, event: SchedulerEvent) -> None:
         match event:
             case JobChanged(job_id=job_id, state=state, reason=reason):
-                self.line(f"job {job_id}: {state}" + (f"\n  {reason}" if reason else ""))
+                text = Text.assemble(f"job {job_id}: ", styled_state(state))
+                if reason:
+                    text.append(f"\n  {reason}", "red" if state == State.FAILED else "")
+                self.line(text)
             case TaskChanged(job_id=job_id, index=index, state=state):
-                self.line(f"job {job_id} task {index}: {state}")
+                label = f"job {job_id} task {index}"
+                if state != State.RUNNING:
+                    self._drop_progress(label)
+                self.line(Text.assemble(f"{label}: ", styled_state(state)))
             case TaskOutput(job_id=job_id, index=index, event=run_event):
-                self.run_event(f"job {job_id} task {index} ", run_event)
+                self.run_event(f"job {job_id} task {index}", run_event)
             case QueueChanged(queue=queue):
-                self.line(f"queue {queue.name}: {'paused' if queue.paused else 'running'}")
+                self.line(Text.assemble(f"queue {queue.name}: ", styled_state("paused" if queue.paused else "running")))
             case JobPaused(job_id=job_id, paused=paused):
-                self.line(f"job {job_id}: {'paused' if paused else 'resumed'}")
+                self.line(Text.assemble(f"job {job_id}: ", styled_state("paused" if paused else "resumed")))
+
+    def _drop_progress(self, label: str) -> None:
+        if self._progress.pop(label, None) is None or self._live is None:
+            return
+        if self._progress:
+            self._live.update(Group(*self._progress.values()), refresh=True)
+        else:
+            self._stop_live()
+
+    def _stop_live(self) -> None:
+        if self._live is not None:
+            self._live.stop()
+            self._live = None

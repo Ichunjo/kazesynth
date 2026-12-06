@@ -22,12 +22,15 @@ from .cmd.run import run
 from .cmd.stop import stop
 from .cmd.template import template
 from .cmd.tui import tui
+from .console import err, error, out
 
 app = App(
     name="kaze",
     help="Manage VapourSynth encode jobs. Run without arguments for the TUI.",
     result_action="return_value",  # main() returns the exit code, so tests can call it
-    default_parameter=Parameter(negative=""),  # no --no-force or --empty-arg flags
+    default_parameter=Parameter(negative=""),
+    console=out,
+    error_console=err,
 )
 
 app.default(tui)
@@ -40,11 +43,11 @@ app.command(daemon, name="daemon", show=False)  # started by the TUI and `kaze r
 def main(argv: list[str] | None = None) -> int:
     try:
         result = app(argv)  # None means sys.argv[1:]
-    except (WorkerError, ConfigError, ValueError, AlreadyRunningError, DaemonError) as error:
-        print(f"error: {error}", file=sys.stderr)
+    except (WorkerError, ConfigError, ValueError, AlreadyRunningError, DaemonError) as exc:
+        error(str(exc))
         return 1
     except KeyboardInterrupt:
-        print("\ninterrupted", file=sys.stderr)
+        err.print("\ninterrupted")
         return 130
     return result if isinstance(result, int) else 0  # --help and --version return None
 

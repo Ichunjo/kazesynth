@@ -1,8 +1,10 @@
 from typing import Annotated
 
 from cyclopts import Parameter
+from rich.text import Text
 
 from ...model import OnFailure
+from ..console import out, styled_state
 from ..helpers import Context
 
 
@@ -47,6 +49,7 @@ def queue(
             db.update_queue(name, concurrency=concurrency, on_failure=on_failure, paused=paused)
         for item in db.list_queues():
             if name is None or item.name == name:
-                state = "paused" if item.paused else "running"
-                print(f"{item.name}: {state}, concurrency {item.concurrency}, on failure: {item.on_failure}")
+                state = styled_state("paused" if item.paused else "running")
+                details = f", concurrency {item.concurrency}, on failure: {item.on_failure}"
+                out.print(Text.assemble(f"{item.name}: ", state, details))
     return 0

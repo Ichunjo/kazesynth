@@ -1,8 +1,10 @@
 import json
-import sys
 from pathlib import Path
 
+from rich.text import Text
+
 from ...workerio import probe as probe_script
+from ..console import err
 from ..helpers import Context, resolve_python, script_args
 
 
@@ -21,7 +23,7 @@ async def probe(script: Path, /, *, python: Path | None = None, arg: list[str] |
     outputs, logs = await probe_script(script_python, Context.get().worker, script, args)
 
     for line in logs:
-        print(f"[script] {line}", file=sys.stderr)
+        err.print(Text(f"[script] {line}", "dim"))
 
     print(json.dumps(list(outputs.values()), indent=2))
     return 0
