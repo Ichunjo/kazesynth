@@ -35,8 +35,9 @@ kaze
 
 ## Job files and CLI
 
-`kaze template ep01.toml` writes a job file with comments that list every field.
-`kaze template kaze.toml` writes a project file with comments that list every field of presets and job templates (see [Job templates](#job-templates)).
+- `kaze template ep01.toml` writes a job file with comments that list every field.
+- `kaze template kaze.toml` writes a project file with comments that list every field of presets and job templates (see [Job templates](#job-templates)).
+
 See [01-single-job](https://github.com/Ichunjo/kazesynth/tree/master/examples/01-single-job) and [02-movie](https://github.com/Ichunjo/kazesynth/tree/master/examples/02-movie) for full projects.
 
 ### Example
