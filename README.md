@@ -12,6 +12,16 @@ A lightweight terminal UI for queuing and managing VapourSynth encode jobs.
 uv tool install --python 3.15 kazesynth
 ```
 
+## How it works
+
+Kazé lives in its own tool environment, so you do not have to install it next to VapourSynth.
+To read a script, it starts a small worker with your Python (3.12 or newer), straight from its cache.
+
+A single process runs the jobs, and both the TUI and the CLI talk to it.
+It can work in the background, which lets your encodes continue after you close the terminal.
+The TUI starts it this way when needed, and so does `kaze run --background`.
+A plain `kaze run` does the work right in your terminal instead.
+
 ## Examples
 
 The [examples](https://github.com/Ichunjo/kazesynth/tree/master/examples) folder has small projects, from one job file to a whole season with a job template.
