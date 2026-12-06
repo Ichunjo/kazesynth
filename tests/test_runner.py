@@ -46,6 +46,7 @@ def _spec(
     options: dict[str, OptionValue] | None = None,
     expected: int | None = None,
     args: dict[str, str] | None = None,
+    start: int = 0,
 ) -> EncodeSpec:
     """Encode node 0 of long.vpy with ``FakeVideo``, which passes ``options`` to fake_encoder.py."""
     node = VideoNodeInfo(
@@ -73,6 +74,7 @@ def _spec(
         encoder_command=adapter.build_args(sys.executable, output, node, options=options or {}, extra_args=[]),
         expected_frames=frames if expected is None else expected,
         script_args={"frames": str(frames), **(args or {})},
+        start=start,
     )
 
 
@@ -87,6 +89,26 @@ async def test_success(vs_python: Path, worker: Path, tmp_path: Path) -> None:
     header_bytes = len(b"YUV4MPEG2 C420 W64 H48 F24:1 Ip A0:0 XLENGTH=500\n")
     assert int(output.read_text()) == header_bytes + 500 * FRAME_BYTES
     assert "read" in recorder.logs("encoder")
+
+
+async def test_start_encodes_only_the_rest(vs_python: Path, worker: Path, tmp_path: Path) -> None:
+    output = tmp_path / "out.txt"
+    recorder = RunRecorder()
+    result = await EncodeRun(_spec(vs_python, worker, output, 500, start=100), recorder).run()
+
+    assert result.status is Status.DONE, result.reason
+    assert result.frames_written == 400
+    header_bytes = len(b"YUV4MPEG2 C420 W64 H48 F24:1 Ip A0:0 XLENGTH=400\n")
+    assert int(output.read_text()) == header_bytes + 400 * FRAME_BYTES
+    assert recorder.last_frame == 500, "progress counts from frame 0 of the clip"
+
+
+async def test_start_after_the_last_frame_fails(vs_python: Path, worker: Path, tmp_path: Path) -> None:
+    result = await EncodeRun(_spec(vs_python, worker, tmp_path / "o.txt", 100, start=100), RunRecorder()).run()
+
+    assert result.status is Status.FAILED
+    assert result.reason is not None
+    assert "--start 100 is not a frame of the clip (0 to 99)" in result.reason
 
 
 async def test_encoder_failure_gives_broken_pipe(vs_python: Path, worker: Path, tmp_path: Path) -> None:

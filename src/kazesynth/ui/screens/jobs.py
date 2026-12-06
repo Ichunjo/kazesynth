@@ -74,6 +74,11 @@ class _JobActions(KazeScreen):
         if job_id is not None:
             await self.kaze.call(self.kaze.scheduler.retry_job(job_id))
 
+    async def action_continue_job(self) -> None:
+        job_id = self.selected_job_id()
+        if job_id is not None:
+            await self.kaze.call(self.kaze.scheduler.continue_job(job_id))
+
     def refresh_view(self) -> None:
         raise NotImplementedError
 
@@ -94,6 +99,7 @@ class JobsScreen(_JobActions):
         Binding("c", "cancel_job", "Cancel"),
         Binding("p", "pause_job", "Pause/Resume"),
         Binding("r", "retry_job", "Retry"),
+        Binding("R", "continue_job", "Continue"),
         Binding("e", "edit_job", "Edit"),
         Binding("s", "save_job_file", "Save as file"),
         Binding("x", "remove_job", "Remove"),
@@ -232,6 +238,7 @@ class JobDetailScreen(_JobActions):
         Binding("c", "cancel_job", "Cancel"),
         Binding("p", "pause_job", "Pause/Resume"),
         Binding("r", "retry_job", "Retry"),
+        Binding("R", "continue_job", "Continue"),
     ]
 
     def __init__(self, job_id: int) -> None:

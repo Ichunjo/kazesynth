@@ -144,6 +144,32 @@ async def test_cancel_during_probe(paths: Paths, tmp_path: Path, worker: Path, v
         assert job.state == State.CANCELLED
 
 
+async def test_continue_a_cancelled_job(paths: Paths, tmp_path: Path, worker: Path) -> None:
+    app = make_app(paths, worker)
+    app.store.ensure_queue("hold", on_failure=OnFailure.STOP)
+    app.store.update_queue("hold", paused=True)  # the job must stay pending
+    spec = JobSpec(
+        name="job",
+        script=tmp_path / "a.vpy",
+        tracks=(TrackSpec(node=0, encoder=EncoderSettings("fake-video"), output=tmp_path / "v.264"),),
+    )
+    job_id = app.store.add_job("hold", spec, [(TaskKind.VIDEO, "video")])
+    app.store.set_task_state(job_id, 0, State.CANCELLED, "Stopped by the user")
+    app.store.set_job_state(job_id, State.CANCELLED)
+
+    def job_state() -> State | None:
+        job = app.store.get_job(job_id)
+        return None if job is None else job.state
+
+    async with app.run_test(size=SIZE) as pilot:
+        await connected(pilot, app)
+        app.action_show_jobs()
+        await wait_for(pilot, lambda: bool(app.screen.query("#jobs")))
+        await pilot.press("R")
+        await wait_for(pilot, lambda: job_state() == State.PENDING)
+    assert app.store.tasks(job_id)[0].state == State.CANCELLED, "the stopped video task waits to continue"
+
+
 async def test_save_job_as_file_from_jobs_screen(paths: Paths, tmp_path: Path, worker: Path, vs_python: Path) -> None:
     app = make_app(paths, worker)
     spec = JobSpec(

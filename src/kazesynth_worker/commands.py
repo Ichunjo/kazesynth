@@ -38,7 +38,15 @@ def main(ns: argparse.Namespace, frames_out: BinaryIO) -> ExitCode:
         case "probe":
             return probe(ns.script, ns.args)
         case _:
-            return render(frames_out, ns.script, ns.args, node_index=ns.node, fmt=ns.format, supervised=ns.supervised)
+            return render(
+                frames_out,
+                ns.script,
+                ns.args,
+                node_index=ns.node,
+                fmt=ns.format,
+                supervised=ns.supervised,
+                start=ns.start,
+            )
 
 
 def env() -> ExitCode:
@@ -87,6 +95,7 @@ def render(
     node_index: int,
     fmt: OutputFormat,
     supervised: bool,
+    start: int = 0,
 ) -> ExitCode:
     # Start reading commands before the script loads. A pause sent while a slow script
     # loads must already be in effect when the first frame is written.
@@ -114,6 +123,13 @@ def render(
         )
         return ExitCode.SCRIPT_ERROR
 
+    if start:
+        if (problem := _start_problem(selected, start)) is not None:
+            streams.emit(ErrorEvent(type=EventType.ERROR, kind="node", message=f"Output {node_index}: {problem}"))
+            return ExitCode.SCRIPT_ERROR
+        # A stopped encode continues here.
+        selected = selected[start:]
+
     streams.emit(StartEvent(type=EventType.START, node=node_index, format=fmt, total_frames=selected.num_frames))
 
     return _write(frames_out, selected, fmt, running)
@@ -139,6 +155,14 @@ def _select_node(output: script.Output, fmt: OutputFormat) -> vs.VideoNode | vs.
         return "it is video, not audio"
 
     return output
+
+
+def _start_problem(node: vs.VideoNode | vs.AudioNode, start: int) -> str | None:
+    if isinstance(node, vs.AudioNode):
+        return "--start only works with video"
+    if not 0 <= start < node.num_frames:
+        return f"--start {start} is not a frame of the clip (0 to {node.num_frames - 1})"
+    return None
 
 
 def _write(

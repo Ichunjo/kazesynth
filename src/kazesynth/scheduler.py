@@ -8,6 +8,7 @@ Runs queued jobs.
   A cancelled job never stops its queue.
 - Stopping the scheduler cancels the running jobs.
   A retry skips done tasks whose output exists.
+  A continue also keeps the partial output of a stopped video encode and encodes only the rest.
 
 Progress goes through ``on_event``.
 The store keeps only states.
@@ -26,18 +27,20 @@ from typing import NamedTuple, TextIO
 
 from kazesynth_worker.protocol import NodeInfo
 
-from . import envs
+from . import continuation, envs
 from .adapters import ADAPTERS, Adapter, mkvmerge
 from .config import Settings
 from .exception import TaskFailedError
 from .model import JobRecord, JobSpec, OnFailure, QueueRecord, State, TaskKind, TrackSpec
 from .paths import Paths
-from .runner import EncodeRun, EncodeSpec, LogLine, MuxRun, RunEvent
+from .runner import EncodeRun, EncodeSpec, LogLine, MuxRun, RunEvent, Status
 from .store import Store
 from .workerio import WorkerError, find_output, format_command, probe
 
 CLOSED_REASON = "Stopped because Kazé was closed"
 """The reason saved for a job and its task when the scheduler is stopped."""
+STOPPED = frozenset({State.CANCELLED, State.FAILED})
+"""In a pending job, a video task in one of these states continues from its partial output."""
 
 # Events --
 
@@ -174,6 +177,26 @@ class Scheduler:
         if job is None or job.state not in {State.FAILED, State.CANCELLED}:
             raise ValueError(f"Job {job_id} is not failed or cancelled")
         self._store.reset_for_retry(job_id)
+        self._on_event(JobChanged(job_id, State.PENDING))
+        self._wake.set()
+
+    def continue_job(self, job_id: int) -> None:
+        """Like ``retry_job``, but a stopped video encode continues from its partial output."""
+        job = self._store.get_job(job_id)
+        if job is None or job.state not in {State.FAILED, State.CANCELLED}:
+            raise ValueError(f"Job {job_id} is not failed or cancelled")
+
+        for record, task in zip(self._store.tasks(job_id), plan_tasks(job.spec, self._adapters), strict=True):
+            if task.kind is not TaskKind.VIDEO or task.track is None or record.state not in STOPPED:
+                continue
+
+            track = job.spec.tracks[task.track]
+            adapter = self._adapters[track.encoder.tool]
+            problem = adapter.continue_problem(track.encoder.options, track.encoder.extra_args)
+            if problem is not None:
+                raise ValueError(f"Job {job_id} cannot continue: {problem}. Retry it instead")
+
+        self._store.reset_for_continue(job_id)
         self._on_event(JobChanged(job_id, State.PENDING))
         self._wake.set()
 
@@ -349,7 +372,16 @@ class Scheduler:
                     if task.track is None:
                         state, reason = await self._mux(active, record.index, spec, outputs, log)
                     else:
-                        state, reason = await self._encode(active, record.index, python, spec, task.track, outputs, log)
+                        state, reason = await self._encode(
+                            active,
+                            record.index,
+                            python,
+                            spec,
+                            task.track,
+                            outputs,
+                            log,
+                            record.state in STOPPED,
+                        )
                 except (TaskFailedError, OSError) as error:
                     # OSError: an output folder cannot be created, for example.
                     state, reason = State.FAILED, str(error)
@@ -417,6 +449,7 @@ class Scheduler:
         track_index: int,
         outputs: dict[int, NodeInfo],
         log: TextIO,
+        continuing: bool = False,
     ) -> tuple[State, str | None]:
         track: TrackSpec = spec.tracks[track_index]
         adapter = self._adapters[track.encoder.tool]
@@ -434,9 +467,23 @@ class Scheduler:
         frames = node["num_frames"]
         binary = self._binary(track.encoder.binary, adapter.name, adapter.default_binary)
         track.output.parent.mkdir(parents=True, exist_ok=True)
+
+        plan: continuation.Plan | None = None
+        if adapter.stream is not None:
+            if continuing and node["kind"] == "video":
+                plan = await asyncio.to_thread(continuation.prepare, track.output, adapter.stream, frames)
+                if plan.start:
+                    node = continuation.continued_node(node, plan.start)
+                    log.write(f"=== continue: frame {plan.start} of {frames}, into {plan.target.name}\n")
+                else:
+                    log.write("=== continue: the partial output has no complete GOP, so the encode starts again\n")
+            else:
+                # Parts left by an older continue must not mix with this encode.
+                continuation.remove_parts(track.output)
+
         command = adapter.build_args(
             binary,
-            track.output,
+            track.output if plan is None else plan.target,
             node,
             options=track.encoder.options,
             extra_args=track.encoder.extra_args,
@@ -452,6 +499,7 @@ class Scheduler:
                 encoder_command=command,
                 expected_frames=frames,
                 script_args=spec.script_args,
+                start=0 if plan is None else plan.start,
             ),
             self._output_handler(active.job.id, index, log),
         )
@@ -464,6 +512,10 @@ class Scheduler:
             raise TaskFailedError(f"Cannot start the encode: {error}") from error
         finally:
             active.run = None
+
+        if result.status is Status.DONE and plan is not None and adapter.stream is not None:
+            await asyncio.to_thread(continuation.finish, track.output, plan, adapter.stream, frames)
+
         return State(result.status), result.reason
 
     async def _mux(

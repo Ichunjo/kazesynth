@@ -6,7 +6,7 @@ import pytest
 
 from kazesynth.adapters import ADAPTERS
 from kazesynth.model import EncoderSettings, JobSpec, OnFailure, State, TaskKind, TrackSpec
-from kazesynth.store import Store
+from kazesynth.store import CONTINUE_REASON, Store
 
 SPEC = JobSpec(
     name="job",
@@ -112,6 +112,27 @@ def test_retry_keeps_done_tasks(store: Store) -> None:
     assert job is not None
     assert (job.state, job.reason) == (State.PENDING, None)
     assert [(t.state, t.reason) for t in store.tasks(job_id)] == [(State.DONE, None), (State.PENDING, None)]
+
+
+def test_continue_keeps_stopped_video_tasks(store: Store) -> None:
+    tasks = [(TaskKind.AUDIO, "audio"), (TaskKind.VIDEO, "v1"), (TaskKind.VIDEO, "v2"), (TaskKind.MUX, "mux")]
+    store.ensure_queue("main", on_failure=OnFailure.STOP)
+    job_id = store.add_job("main", SPEC, tasks)
+    store.set_task_state(job_id, 0, State.CANCELLED, "Stopped by the user")
+    store.set_task_state(job_id, 1, State.DONE)
+    store.set_task_state(job_id, 2, State.FAILED, "boom")
+    store.set_job_state(job_id, State.FAILED, "boom")
+
+    store.reset_for_continue(job_id)
+    job = store.get_job(job_id)
+    assert job is not None
+    assert (job.state, job.reason) == (State.PENDING, None)
+    assert [(t.state, t.reason) for t in store.tasks(job_id)] == [
+        (State.PENDING, None),
+        (State.DONE, None),
+        (State.FAILED, CONTINUE_REASON),
+        (State.PENDING, None),
+    ]
 
 
 def test_recover_interrupted(store: Store) -> None:

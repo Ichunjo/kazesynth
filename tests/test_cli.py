@@ -109,6 +109,34 @@ def test_cancel_without_a_process(tmp_path: Path, capsys: pytest.CaptureFixture[
         assert store.tasks(left_by_crash)[0].state == State.CANCELLED
 
 
+def test_continue(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    def stopped_job(store: Store, tool: str) -> int:
+        spec = JobSpec(
+            name="job",
+            script=tmp_path / "a.vpy",
+            tracks=(TrackSpec(node=0, encoder=EncoderSettings(tool), output=tmp_path / "a.264"),),
+        )
+        job_id = store.add_job("default", spec, [(TaskKind.VIDEO, "video")])
+        store.set_task_state(job_id, 0, State.CANCELLED)
+        store.set_job_state(job_id, State.CANCELLED)
+        return job_id
+
+    with Store(default_paths().database, ADAPTERS) as store:
+        store.ensure_queue("default", on_failure=OnFailure.STOP)
+        x264 = stopped_job(store, "x264")
+        x265 = stopped_job(store, "x265")
+
+    assert main(["continue", str(x264)]) == 0
+    assert f"job {x264}: pending" in capsys.readouterr().out
+    assert main(["continue", str(x265)]) == 1, "x265 uses open GOPs by default"
+    assert "open GOPs" in capsys.readouterr().err
+    with Store(default_paths().database, ADAPTERS) as store:
+        assert [store.tasks(job_id)[0].state for job_id in (x264, x265)] == [State.CANCELLED, State.CANCELLED]
+        job = store.get_job(x264)
+        assert job is not None
+        assert job.state == State.PENDING
+
+
 PROJECT = """
 [jobs.show]
 name = "Show - {ep}"

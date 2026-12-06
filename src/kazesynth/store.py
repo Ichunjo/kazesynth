@@ -14,6 +14,8 @@ from .jobfile import spec_from_json, spec_to_json
 from .model import JobRecord, JobSpec, OnFailure, QueueRecord, State, TaskKind, TaskRecord
 
 SCHEMA_VERSION = 1  # bump when schema.sql changes
+CONTINUE_REASON = "Continues from its partial output"
+"""The reason of a stopped video task in a job that waits to continue."""
 
 
 class Store:
@@ -162,6 +164,25 @@ class Store:
             self._db.execute(
                 "UPDATE tasks SET state = ?, reason = NULL WHERE job_id = ? AND state != ?",
                 (str(State.PENDING), job_id, str(State.DONE)),
+            )
+
+    def reset_for_continue(self, job_id: int) -> None:
+        """
+        Make a finished job pending again, like ``reset_for_retry``.
+        Stopped video tasks keep their state: in a pending job, it means "continue from the partial output".
+        """
+        done, pending, video = str(State.DONE), str(State.PENDING), str(TaskKind.VIDEO)
+        stopped = (str(State.CANCELLED), str(State.FAILED))
+        with self._transaction():
+            self._db.execute("UPDATE jobs SET state = ?, reason = NULL WHERE id = ?", (pending, job_id))
+            self._db.execute(
+                "UPDATE tasks SET reason = ? WHERE job_id = ? AND kind = ? AND state IN (?, ?)",
+                (CONTINUE_REASON, job_id, video, *stopped),
+            )
+            self._db.execute(
+                "UPDATE tasks SET state = ?, reason = NULL"
+                " WHERE job_id = ? AND state != ? AND NOT (kind = ? AND state IN (?, ?))",
+                (pending, job_id, done, video, *stopped),
             )
 
     def recover_interrupted(self) -> int:

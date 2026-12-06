@@ -59,6 +59,20 @@ CHROMA_LOCATIONS = range(6)
 # Short flags that mean the same as a long one.
 ALIASES = {"-D": "--output-depth"}
 
+# Flags that keep a stopped encode from continuing:
+CONTINUE_BLOCKERS = frozenset({"--qpfile", "--zones", "--pass", "--stats", "--seek", "--frames"})
+X264_CONTINUE_BLOCKERS = CONTINUE_BLOCKERS | {"-p", "--tcfile-in"}
+X265_CONTINUE_BLOCKERS = CONTINUE_BLOCKERS | {
+    "-f",
+    "--zonefile",
+    "--dhdr10-info",
+    "--dolby-vision-rpu",
+    "--analysis-load",
+    "--analysis-save",
+    "--field",
+    "--interlace",
+}
+
 
 def clip_args(
     node: NodeInfo,
@@ -82,6 +96,23 @@ def clip_args(
         if flag not in user:
             args += [flag, value]
     return args
+
+
+def continue_blocker(options: Mapping[str, OptionValue], extra_args: Sequence[str], *, x265: bool) -> str | None:
+    """Why a stopped x264 or x265 encode with these settings cannot continue, or None if it can."""
+    blocked = sorted(user_flags(options, extra_args) & (X265_CONTINUE_BLOCKERS if x265 else X264_CONTINUE_BLOCKERS))
+    if blocked:
+        return f"it uses {', '.join(blocked)}"
+    # x265 uses open GOPs unless told not to. x264 does not.
+    open_gop = options.get("open-gop")
+    for arg in extra_args:
+        if arg in {"--open-gop", "--no-open-gop"}:
+            open_gop = arg == "--open-gop"
+
+    if open_gop or (x265 and open_gop is None):
+        return "it uses open GOPs, so the stream has no IDR frame to continue from"
+
+    return None
 
 
 def user_flags(options: Mapping[str, OptionValue], extra_args: Sequence[str]) -> set[str]:

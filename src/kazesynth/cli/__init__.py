@@ -7,6 +7,7 @@ from ..exception import AlreadyRunningError, DaemonError
 from ..workerio import WorkerError
 from .cmd.add import add
 from .cmd.cancel import cancel
+from .cmd.continue_ import continue_
 from .cmd.daemon import daemon
 from .cmd.encode import encode
 from .cmd.env import env
@@ -31,6 +32,7 @@ app = App(
 app.default(tui)
 for cmd in (add, run, stop, jobs, retry, cancel, remove, export, template, queue, env, probe, encode):
     app.command(cmd, name=cmd.__name__)
+app.command(continue_, name="continue")
 app.command(daemon, name="daemon", show=False)  # started by the TUI and `kaze run --background`
 
 

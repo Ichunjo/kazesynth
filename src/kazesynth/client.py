@@ -188,6 +188,9 @@ class RemoteScheduler:
     async def retry_job(self, job_id: int) -> None:
         await self._request("retry_job", job_id=job_id)
 
+    async def continue_job(self, job_id: int) -> None:
+        await self._request("continue_job", job_id=job_id)
+
     async def cancel_job(self, job_id: int) -> None:
         await self._request("cancel_job", job_id=job_id)
 

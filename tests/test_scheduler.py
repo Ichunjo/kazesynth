@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -15,15 +16,16 @@ from typing import override
 import pytest
 
 from kazesynth.adapters import ADAPTERS, Adapter, OptionValue
+from kazesynth.annexb import Codec, scan
 from kazesynth.config import Settings
 from kazesynth.model import EncoderSettings, JobSpec, MuxSpec, OnFailure, State, TaskKind, TrackMeta, TrackSpec
 from kazesynth.paths import Paths
 from kazesynth.runner import Progress
 from kazesynth.scheduler import CLOSED_REASON, JobPaused, QueueChanged, Scheduler, TaskOutput, plan_tasks
-from kazesynth.store import Store
+from kazesynth.store import CONTINUE_REASON, Store
 from kazesynth_worker.protocol import NodeInfo
 
-from .helpers import FAKES, PATTERNS, ZONES, FakeAdapter, SchedulerRecorder, slow_spec
+from .helpers import FAKES, LONG, PATTERNS, ZONES, FakeAdapter, SchedulerRecorder, slow_spec
 
 
 class Harness(SchedulerRecorder):
@@ -240,6 +242,90 @@ async def test_pause_and_resume_job(vs_python: Path, worker: Path, paths: Paths,
     assert paused_at == still_at
     assert h.job_states(job_id)[-1] == State.DONE
     assert [e for e in h.events if isinstance(e, JobPaused)] == [JobPaused(job_id, True), JobPaused(job_id, False)]
+
+
+def _annexb_spec(vs_python: Path, out: Path, frames: int) -> JobSpec:
+    """One video track that writes a fake H.264 stream, with an IDR every 50 frames."""
+    options: dict[str, OptionValue] = {"annexb-keyint": 50, "chunk-delay": 0.005}
+    return JobSpec(
+        name="annexb",
+        script=LONG,
+        python=vs_python,
+        script_args={"frames": str(frames)},
+        tracks=(TrackSpec(node=0, encoder=EncoderSettings("fake-video", options=options), output=out / "v.264"),),
+    )
+
+
+def _payloads(stream: bytes) -> list[int]:
+    """The frame numbers that fake_encoder.py writes after each slice."""
+    return [int(number, 16) for number in re.findall(rb"\x00\x00\x01(?:\x65\x88|\x41\x9a)([0-9a-f]{8})", stream)]
+
+
+async def test_continue_encodes_only_the_rest(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
+    h = Harness(paths, worker, Settings())
+    out = tmp_path / "out"
+    job_id = h.scheduler.add_job(_annexb_spec(vs_python, out, 600))
+    runner = asyncio.create_task(h.scheduler.run(until_idle=True))
+    await h.wait_until(lambda: any(frame >= 200 for frame in h.frames(job_id)))
+    await h.scheduler.cancel_job(job_id)
+    await runner
+    assert h.job_states(job_id)[-1] == State.CANCELLED
+    stopped = scan(out / "v.264", Codec.H264)
+    assert stopped.cut is not None
+    start = stopped.cut.frame
+
+    h.events.clear()
+    h.scheduler.continue_job(job_id)
+    task = h.store.tasks(job_id)[0]
+    assert (task.state, task.reason) == (State.CANCELLED, CONTINUE_REASON)
+    await h.run()
+
+    assert h.job_states(job_id)[-1] == State.DONE
+    log = (paths.logs / f"job-{job_id}" / "task-0.log").read_text(encoding="utf-8")
+    assert f"=== continue: frame {start} of 600, into v.part1.264" in log
+    frames = h.frames(job_id)
+    assert frames[0] >= start, "progress counts from frame 0 of the clip"
+    assert frames[-1] == 600
+    # The first run wrote frames 0 to start - 1. The continue wrote the rest, numbered from 0.
+    assert _payloads((out / "v.264").read_bytes()) == [*range(start), *range(600 - start)]
+    assert sorted(path.name for path in out.iterdir()) == ["v.264"]
+
+
+async def test_a_new_encode_deletes_the_parts_of_an_older_one(
+    vs_python: Path, worker: Path, paths: Paths, tmp_path: Path
+) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "v.part1.bin").write_bytes(b"left by a continue that was retried")
+    h = Harness(paths, worker, Settings())
+    job_id = h.scheduler.add_job(_spec(vs_python, out))
+    await h.run()
+
+    assert h.job_states(job_id)[-1] == State.DONE
+    assert not (out / "v.part1.bin").exists()
+    log = (paths.logs / f"job-{job_id}" / "task-1.log").read_text(encoding="utf-8")
+    assert "=== continue" not in log
+
+
+async def test_continue_checks_the_job_and_its_stopped_video_tasks(worker: Path, paths: Paths, tmp_path: Path) -> None:
+    class NoStreamVideo(FakeAdapter):
+        name = "fake-video"
+
+    h = Harness(paths, worker, Settings(), {**FAKES, "fake-video": NoStreamVideo()})
+    job_id = h.scheduler.add_job(_spec(tmp_path / "python", tmp_path / "out"))
+    with pytest.raises(ValueError, match="is not failed or cancelled"):
+        h.scheduler.continue_job(job_id)
+
+    # The audio task never continues, so its encoder is not checked.
+    h.store.set_job_state(job_id, State.CANCELLED)
+    h.store.set_task_state(job_id, 0, State.CANCELLED)
+    h.scheduler.continue_job(job_id)
+    assert [t.state for t in h.store.tasks(job_id)] == [State.PENDING, State.PENDING]
+
+    h.store.set_job_state(job_id, State.CANCELLED)
+    h.store.set_task_state(job_id, 1, State.CANCELLED)
+    with pytest.raises(ValueError, match=r"cannot continue: fake-video encodes cannot continue\. Retry it instead"):
+        h.scheduler.continue_job(job_id)
 
 
 async def test_keep_alive_holds_an_idle_scheduler(worker: Path, paths: Paths) -> None:

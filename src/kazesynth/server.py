@@ -221,6 +221,8 @@ class JobServer:
                 scheduler.remove_job(int(request["job_id"]))
             case "retry_job":
                 scheduler.retry_job(int(request["job_id"]))
+            case "continue_job":
+                scheduler.continue_job(int(request["job_id"]))
             case "cancel_job":
                 await scheduler.cancel_job(int(request["job_id"]))
             case "pause_job":

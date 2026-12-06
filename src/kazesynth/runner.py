@@ -70,9 +70,17 @@ class EncodeSpec(NamedTuple):
     adapter: Adapter
     encoder_command: Sequence[str]
     expected_frames: int
+    """The frames of the whole clip."""
     script_args: Mapping[str, str] = {}
+    start: int = 0
+    """The first frame to encode. A continued encode starts after frame 0."""
+
+    @property
+    def frames_to_encode(self) -> int:
+        return self.expected_frames - self.start
 
     def worker_command(self) -> list[StrOrBytesPath]:
+        start = ["--start", str(self.start)] if self.start else []
         return [
             self.python,
             self.worker,
@@ -83,6 +91,7 @@ class EncodeSpec(NamedTuple):
             "--format",
             str(self.adapter.input_format),
             "--supervised",
+            *start,
             *script_arg_options(self.script_args),
         ]
 
@@ -277,7 +286,7 @@ class EncodeRun:
                 self._emit(LogLine("worker", f"error: {event['message']}"))
             case EventType.START:
                 self._active_time.start(time.monotonic())
-                total = event["total_frames"]
+                total = self.spec.start + event["total_frames"]
                 if total != self.spec.expected_frames:
                     await self._fail(
                         f"The script now has {total} frames, but the job expects "
@@ -312,10 +321,10 @@ class EncodeRun:
 
     def _emit_progress(self) -> None:
         encoder = self._encoder_progress
-        frame = encoder.frame if encoder is not None else self._frames_seen
+        done = encoder.frame if encoder is not None else self._frames_seen
         seconds = self._active_time.seconds(time.monotonic())
-        fps = frame / seconds if seconds > 0 else 0.0
-        self._emit(Progress(frame=frame, total=self.spec.expected_frames, fps=fps, encoder=encoder))
+        fps = done / seconds if seconds > 0 else 0.0
+        self._emit(Progress(frame=self.spec.start + done, total=self.spec.expected_frames, fps=fps, encoder=encoder))
 
     async def _send(self, command: Command) -> None:
         worker = self._worker
@@ -345,7 +354,7 @@ class EncodeRun:
 
     def _result(self, worker_exit: int, encoder_exit: int, seconds: float) -> EncodeResult:
         written = self._done["frames"] if self._done is not None else self._frames_seen
-        expected = self.spec.expected_frames
+        expected = self.spec.frames_to_encode
 
         def result(status: Status, reason: str | None = None) -> EncodeResult:
             return EncodeResult(status, worker_exit, encoder_exit, written, expected, seconds, reason)

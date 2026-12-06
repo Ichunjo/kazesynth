@@ -4,6 +4,7 @@ from typing import override
 
 from kazesynth_worker.protocol import NodeInfo, OutputFormat
 
+from ..annexb import Codec
 from .base import (
     X26X_PRESETS,
     Adapter,
@@ -15,7 +16,7 @@ from .base import (
     options_to_args,
     parse_x26x_progress,
 )
-from .x26x import clip_args
+from .x26x import clip_args, continue_blocker
 
 
 class X265(Adapter):
@@ -23,6 +24,7 @@ class X265(Adapter):
     input_format = OutputFormat.Y4M
     default_binary = "x265"
     extension = ".hevc"
+    stream = Codec.HEVC
     # x265 presets change most of these. So every bool sends --name or --no-name.
     known_options = (
         OptionSpec("preset", OptionKind.TEXT, "veryslow", "Speed against compression", X26X_PRESETS),
@@ -111,3 +113,7 @@ class X265(Adapter):
     @override
     def parse_line(self, line: str) -> EncoderProgress | None:
         return parse_x26x_progress(line)
+
+    @override
+    def continue_problem(self, options: Mapping[str, OptionValue], extra_args: Sequence[str]) -> str | None:
+        return continue_blocker(options, extra_args, x265=True)

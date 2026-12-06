@@ -4,6 +4,7 @@ from typing import override
 
 from kazesynth_worker.protocol import NodeInfo, OutputFormat
 
+from ..annexb import Codec
 from .base import (
     X26X_PRESETS,
     Adapter,
@@ -15,7 +16,7 @@ from .base import (
     options_to_args,
     parse_x26x_progress,
 )
-from .x26x import clip_args
+from .x26x import clip_args, continue_blocker
 
 
 class X264(Adapter):
@@ -23,6 +24,7 @@ class X264(Adapter):
     input_format = OutputFormat.Y4M
     default_binary = "x264"
     extension = ".264"
+    stream = Codec.H264
     # x264 has only one form of some bool flags: --no-mbtree, --no-dct-decimate, --open-gop.
     # Sorted like `x264 --fullhelp`: presets, frame-type, ratecontrol, analysis, input/output.
     known_options = (
@@ -98,3 +100,7 @@ class X264(Adapter):
     @override
     def parse_line(self, line: str) -> EncoderProgress | None:
         return parse_x26x_progress(line)
+
+    @override
+    def continue_problem(self, options: Mapping[str, OptionValue], extra_args: Sequence[str]) -> str | None:
+        return continue_blocker(options, extra_args, x265=False)

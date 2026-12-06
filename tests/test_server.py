@@ -84,6 +84,8 @@ async def test_requests_and_events(host: Paths, tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="is not failed or cancelled"):
         await client.retry_job(999)
+    with pytest.raises(ValueError, match="is not failed or cancelled"):
+        await client.continue_job(999)
     await client.update_queue("default", concurrency=2, on_failure=OnFailure.CONTINUE)
     await client.remove_job(job_id)
 

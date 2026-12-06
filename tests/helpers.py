@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import ClassVar, override
 
 from kazesynth.adapters import Adapter, OptionValue, options_to_args
+from kazesynth.annexb import Codec
 from kazesynth.model import EncoderSettings, JobSpec, State, TrackSpec
 from kazesynth.runner import MuxProgress, Progress
 from kazesynth.scheduler import JobChanged, SchedulerEvent, TaskChanged, TaskOutput
@@ -48,6 +49,7 @@ class FakeAdapter(Adapter):
 
 class FakeVideo(FakeAdapter):
     name = "fake-video"
+    stream = Codec.H264  # with --annexb-keyint, fake_encoder.py writes H.264
 
 
 class FakeAudio(FakeAdapter):
@@ -91,6 +93,14 @@ class SchedulerRecorder(Recorder[SchedulerEvent]):
             if isinstance(e, TaskChanged) and e.job_id == job_id and e.state == State.RUNNING
         ]
 
+    def frames(self, job_id: int) -> list[int]:
+        """The frames of the encode progress events of a job, in order."""
+        return [
+            e.event.frame
+            for e in self.events
+            if isinstance(e, TaskOutput) and e.job_id == job_id and isinstance(e.event, Progress)
+        ]
+
     def has_progress(self, job_id: int) -> bool:
         return any(
             isinstance(e, TaskOutput) and e.job_id == job_id and isinstance(e.event, Progress | MuxProgress)
@@ -108,6 +118,29 @@ class SchedulerRecorder(Recorder[SchedulerEvent]):
                     running.discard(event.job_id)
                 peak = max(peak, len(running))
         return peak
+
+
+def nal(header: bytes, payload: bytes = b"\x80", *, long: bool = False) -> bytes:
+    """
+    One Annex B NAL unit, with a 4-byte start code when ``long``.
+    For a slice, the first bit of ``payload`` set means "first slice of a new picture".
+    """
+    return (b"\x00\x00\x00\x01" if long else b"\x00\x00\x01") + header + payload
+
+
+def h264_stream(frames: int, keyint: int) -> bytes:
+    """
+    A fake H.264 stream, the same as ``fake_encoder.py --annexb-keyint``.
+    Each IDR has an SPS and a PPS, with 4-byte start codes, like x264.
+    """
+    stream = b""
+    for frame in range(frames):
+        if frame % keyint == 0:
+            stream += nal(b"\x67", b"\x88", long=True) + nal(b"\x68", b"\x88", long=True) + nal(b"\x65", b"\x88")
+        else:
+            stream += nal(b"\x41", b"\x9a")
+        stream += f"{frame:08x}".encode("ascii")
+    return stream
 
 
 def slow_spec(vs_python: Path, out: Path, name: str = "slow") -> JobSpec:

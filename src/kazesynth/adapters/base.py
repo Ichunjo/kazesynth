@@ -13,6 +13,8 @@ from typing import ClassVar, NamedTuple
 
 from kazesynth_worker.protocol import NodeInfo, OutputFormat
 
+from ..annexb import Codec
+
 type OptionValue = str | int | float | bool | None
 
 
@@ -108,6 +110,8 @@ class Adapter(ABC):
     extension: ClassVar[str]
     known_options: ClassVar[tuple[OptionSpec, ...]] = ()
     """The options the preset editor shows as rows, in display order."""
+    stream: ClassVar[Codec | None] = None
+    """The raw stream the encoder writes, when Kazé can cut it to continue a stopped encode."""
 
     @property
     def is_video(self) -> bool:
@@ -128,6 +132,10 @@ class Adapter(ABC):
     def parse_line(self, line: str) -> EncoderProgress | None:
         """Return progress if the line is a progress line, else None."""
         return None
+
+    def continue_problem(self, options: Mapping[str, OptionValue], extra_args: Sequence[str]) -> str | None:
+        """Why a stopped encode with these settings cannot continue, or None if it can."""
+        return None if self.stream is not None else f"{self.name} encodes cannot continue"
 
     def recommended_options(self) -> dict[str, OptionValue]:
         """The options of a new preset, or of "tool with recommended options" in a new job."""

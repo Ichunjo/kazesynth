@@ -205,3 +205,22 @@ KAZE_ZONES = {0: [(1200, 1450, {"b": 1.5})]}
 - Kazé reads the zones when the job starts, so a change to the script applies to the next run.
 - An invalid zone fails the job with a message, before the encode starts.
 - A `--zones` that you set yourself wins.
+
+## Continue a stopped encode
+
+Retry (`r` in the TUI, `kaze retry`) encodes the unfinished tasks from the start.
+Continue (`R` in the TUI, `kaze continue`) keeps the video that x264 or x265 already encoded, and encodes the rest.
+Both work on cancelled and failed jobs, and on jobs stopped when Kazé closed.
+
+- Kazé cuts the partial video before its last IDR frame. It encodes the rest into `<name>.part1.<ext>` next to the output.
+  When the encode finishes, Kazé joins the parts into the output and deletes them.
+- Continue needs IDR frames, so an encode with open GOPs cannot continue.
+  x265 uses open GOPs unless `open-gop` is false, as in new presets.
+- These flags count frames from the start of the clip, so they block continue:
+  `--qpfile`, your own `--zones`, `--pass`, `--stats`, `--seek`, `--frames`, `--tcfile-in` (x264),
+  and `--zonefile`, `--dhdr10-info`, `--dolby-vision-rpu`, `--analysis-load`, `--analysis-save`, `--field`, `--interlace` (x265).
+  `KAZE_ZONES` works. Kazé moves the zones to the new start.
+- Kazé checks that the script has the same number of frames. It cannot see other changes, so do not change the script before you continue.
+- Audio tasks and the mux start again from the beginning.
+- The join writes a new copy of the video before it replaces the output. You need that much free disk space.
+- A retry, or a change to the job, encodes again from frame 0 and deletes the old parts.

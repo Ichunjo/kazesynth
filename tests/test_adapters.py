@@ -284,3 +284,15 @@ def test_user_zones_win(tool: str) -> None:
     assert flags == ["--zones=10,20,b=2"], "only the user's zones are sent"
     flags = _clip_flags(tool, _video(240, zones=ZONES), options={"zones": "10,20,b=2"})
     assert flags == ["--zones", "10,20,b=2"], "only the user's zones are sent"
+
+
+def test_continue_needs_closed_gops_and_no_frame_numbered_flags() -> None:
+    x264, x265 = ADAPTERS["x264"], ADAPTERS["x265"]
+    assert x264.continue_problem({"crf": 18}, []) is None, "x264 uses closed GOPs by default"
+    assert x264.continue_problem({"open-gop": True}, []) is not None
+    assert x264.continue_problem({}, ["--qpfile", "q.txt", "--pass", "2"]) == "it uses --pass, --qpfile"
+    assert x265.continue_problem({"open-gop": False}, []) is None
+    assert x265.continue_problem({}, []) is not None, "x265 uses open GOPs by default"
+    assert x265.continue_problem({"open-gop": False}, ["--open-gop"]) is not None, "the last flag wins"
+    assert x265.continue_problem({}, ["--no-open-gop", "--zones=0,100,b=0.5"]) == "it uses --zones"
+    assert ADAPTERS["flac"].continue_problem({}, []) == "flac encodes cannot continue"
