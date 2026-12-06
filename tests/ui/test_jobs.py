@@ -80,10 +80,10 @@ async def test_queue_pause_key_follows_the_selected_queue(paths: Paths, worker: 
 
         # One `p` key that says what it does, and the parallel keys as one group.
         table.move_cursor(row=table.get_row_index("night"))
-        others = ["+", "-", "Parallel", "f On failure", "n New queue", "x Delete", "? Keys"]
-        await wait_for(pilot, lambda: footer_keys(app) == ["p Resume", *others])
+        others = ["+", "-", "Parallel", "f On failure", "x Delete", "? Keys"]
+        await wait_for(pilot, lambda: footer_keys(app) == ["n New queue", "p Resume", *others])
         table.move_cursor(row=table.get_row_index("default"))
-        await wait_for(pilot, lambda: footer_keys(app) == ["p Pause", *others])
+        await wait_for(pilot, lambda: footer_keys(app) == ["n New queue", "p Pause", *others])
         table.move_cursor(row=table.get_row_index("night"))
         await wait_for(pilot, lambda: "p Resume" in footer_keys(app))
 
@@ -121,7 +121,7 @@ async def test_queues_and_jobs_show_progress_bars(paths: Paths, tmp_path: Path, 
         await wait_for(pilot, lambda: isinstance(app.screen, JobsScreen) and bool(app.screen.query("#jobs")))
         jobs = app.screen.query_one("#jobs", DataTable)
         # The footer is one row: rare keys are hidden (`?` lists them), and the move keys are one group.
-        expected_keys = ["n New", "c Cancel", "p Pause", "r Retry", "e Edit", "s Save", "x Remove", "⇧↑", "⇧↓", "Move"]
+        expected_keys = ["n New", "p Pause", "c Cancel", "r Retry", "e Edit", "s Save", "x Remove", "⇧↑", "⇧↓", "Move"]
         await wait_for(pilot, lambda: footer_keys(app) == [*expected_keys, "? Keys"])
         app._on_scheduler_event(TaskChanged(encoding, 0, State.RUNNING))
         app._on_scheduler_event(TaskOutput(encoding, 0, Progress(frame=50, total=100, fps=10.0, encoder=None)))
