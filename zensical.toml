@@ -39,6 +39,7 @@ extra_css = ["stylesheets/extra.css"]
 language = "en"
 features = [
     "content.code.copy",
+    "content.footnote.tooltips",
     "content.tabs.link",
     "navigation.footer",
     "navigation.indexes",

@@ -14,6 +14,41 @@ Video goes to x264 and x265 as Y4M. Audio goes to flac as W64, and to opusenc an
 mkvmerge is not an encoder, but Kazé calls it for the `[mux]` of a job.
 [Where Kazé looks](configuration/where-kaze-looks.md#encoders) explains how each program is found.
 
+## Getting the programs
+
+Kazé runs each encoder as its own program instead of going through ffmpeg.
+This way, you can use the latest version of each encoder, or a build of your own,
+while the encoders inside ffmpeg are often older.
+The options are also those of the official programs,
+which are the ones that guides such as the [JET guide](https://jaded-encoding-thaumaturgy.github.io/JET-guide/master/encoding/x265/) describe.
+
+| Program  | Where to get it                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------- |
+| x264     | [VideoLAN](https://www.videolan.org/developers/x264.html), `winget` or the package of your Linux distribution |
+| x265     | [MulticoreWare](https://github.com/Multicorewareinc/x265) on GitHub[^x265-8bit]                               |
+| flac     | [Xiph.org](https://xiph.org/flac/download.html), `winget` or the package of your Linux distribution           |
+| opusenc  | the `opus-tools` package of your Linux distribution[^opusenc]                                                 |
+| qaac     | [nu774 on GitHub](https://github.com/nu774/qaac), with [QTFiles](https://github.com/AnimMouse/QTFiles)        |
+| mkvmerge | [MKVToolNix](https://mkvtoolnix.download/downloads.html)                                                      |
+
+[^x265-8bit]: The official builds of x265 only encode 8-bit video.
+[^opusenc]: The Windows builds are outdated, and the package of your distribution may be old.
+
+For a 10-bit x265, or opusenc on Windows,
+[muxtools-binaries](https://github.com/Vodes/muxtools-binaries/releases) has builds of x264, x265, flac and opusenc
+for Windows, macOS and Linux.
+
+qaac uses the AAC encoder of Apple, so it needs Apple's CoreAudioToolbox libraries, which it does not ship.
+QTFiles provides them without installing iTunes:
+you extract its `QTfiles64` folder next to `qaac64.exe`.
+
+Kazé works with any build that reads its input from the standard input, as the official programs do.
+Community mods of x264 and x265 are best avoided, though, because they are known to be buggy and to add artifacts to the video.
+
+### Building your own
+
+Since Kazé only needs the program, building an encoder yourself is a good way to stay up to date.
+
 ## How options become arguments
 
 The `options` of a track or a preset are a short way to write encoder flags.

@@ -17,6 +17,8 @@ Kazé also needs the programs that do the actual work:
 - the encoders you plan to use: `x264`, `x265`, `flac`, `opusenc` or `qaac64`;
 - `mkvmerge`, from MKVToolNix, if you want Kazé to mux the tracks into an MKV file.
 
+[Getting the programs](encoders.md#getting-the-programs) tells you where to download each of them.
+
 Kazé looks for them in your `PATH`.
 If a program lives somewhere else, you can give its path in the [settings](configuration/settings.md),
 either in the file or in the Settings screen of the TUI.
