@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
+from typing import Annotated
 
+from cyclopts import Parameter
 from rich.text import Text
 
 from ...workerio import probe as probe_script
@@ -8,9 +10,15 @@ from ..console import err
 from ..helpers import Context, resolve_python, script_args
 
 
-async def probe(script: Path, /, *, python: Path | None = None, arg: list[str] | None = None) -> int:
+async def probe(
+    script: Path,
+    /,
+    *,
+    python: Path | None = None,
+    arg: Annotated[list[str] | None, Parameter(metavar="KEY=VALUE")] = None,
+) -> int:
     """
-    Print the outputs of a script (test command).
+    Print the outputs of a script.
 
     Args:
         script: VapourSynth script.

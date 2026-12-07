@@ -1,4 +1,4 @@
-from cyclopts import App, Parameter
+from cyclopts import App, Group, Parameter
 
 from ..config import ConfigError
 from ..exception import AlreadyRunningError, DaemonError
@@ -26,33 +26,31 @@ from .console import err, error, out
 app = App(
     name="kaze",
     help="Manage VapourSynth encode jobs. Run without arguments for the TUI.",
+    help_epilogue="Documentation: https://ichunjo.github.io/kazesynth/cli/",
     result_action="return_value",  # main() returns the exit code, so tests can call it
-    default_parameter=Parameter(negative=""),
+    default_parameter=Parameter(negative="", show_default=False),
+    version_flags=["--version", "-V"],
     console=out,
     error_console=err,
 )
 
 app.default(tui)
-for cmd in (
-    add,
-    batch,
-    run,
-    stop,
-    jobs,
-    retry,
-    patch,
-    cancel,
-    remove,
-    export,
-    template,
-    queue,
-    env,
-    probe,
-    encode,
-    continue_,
+# The help lists the commands in these groups, in the order of a normal workflow.
+for group, commands in (
+    (Group("Run jobs", sort_key=1), (template, add, batch, run, jobs, stop)),
+    (Group("Manage jobs", sort_key=2), (cancel, retry, continue_, patch, remove, export)),
+    (Group("Queues", sort_key=3), (queue,)),
+    (Group("Check a script", sort_key=4), (env, probe, encode)),
 ):
-    app.command(cmd)
+    for order, cmd in enumerate(commands):
+        app.command(cmd, group=group, sort_key=order)
 app.command(daemon, name="daemon", show=False)  # started by the TUI and `kaze run --background`
+
+options = Group("Options", sort_key=5)
+app["--help"].group = options
+app["--help"].help = "Show this help and exit."
+app["--version"].group = options
+app["--version"].help = "Show the version and exit."
 
 
 def main(argv: list[str] | None = None) -> int:

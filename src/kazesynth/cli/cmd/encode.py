@@ -17,16 +17,16 @@ async def encode(
     script: Path,
     /,
     *encoder_args: str,
-    node: NodeRef,
-    encoder: str,
+    node: Annotated[NodeRef, Parameter(metavar="INDEX|first|last", show_choices=False)],
+    encoder: Annotated[str, Parameter(metavar="NAME")],
     output: Annotated[Path, Parameter(name=["--output", "-o"])],
-    binary: str | None = None,
+    binary: Annotated[str | None, Parameter(metavar="PATH")] = None,
     python: Path | None = None,
-    arg: list[str] | None = None,
-    opt: list[str] | None = None,
+    arg: Annotated[list[str] | None, Parameter(metavar="KEY=VALUE")] = None,
+    opt: Annotated[list[str] | None, Parameter(metavar="KEY[=VALUE]")] = None,
 ) -> int:
     """
-    Encode one output of a script directly (test command).
+    Encode one output of a script directly, without a job.
 
     ```bash
     kaze encode ep01.vpy --node 0 --encoder x265 -o ep01.hevc --opt crf=16

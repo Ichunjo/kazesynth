@@ -6,8 +6,9 @@ from ...jobfile import TEMPLATE
 
 def template(file: Path, /, *, force: bool = False) -> int:
     """
-    Write a job file template, or a project file template, with comments.
+    Write a job file or a project file to start from.
 
+    The file has comments that explain every field.
     A file named kaze.toml gets the project template: presets and job templates.
     Any other name gets the job file template.
     Edit the file, then add the jobs with `kaze add` or `kaze run`.

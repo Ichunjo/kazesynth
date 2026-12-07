@@ -4,8 +4,9 @@ from ...paths import default_paths
 
 async def stop() -> int:
     """
-    Stop the Kazé process that runs jobs. Its running jobs are cancelled.
+    Stop the Kazé process that runs jobs.
 
+    Its running jobs are cancelled.
     Pending jobs stay pending. They start with the next `kaze run` or when the TUI opens.
     """
     async with RemoteScheduler(default_paths()) as client:

@@ -1,7 +1,11 @@
+from typing import Annotated
+
+from cyclopts import Parameter
+
 from ..helpers import Context, load_template_jobs, queue_jobs
 
 
-def batch(template: str, /, *values: str, queue: str | None = None) -> int:
+def batch(template: str, /, *values: str, queue: Annotated[str | None, Parameter(metavar="NAME")] = None) -> int:
     """
     Add the jobs of a job template to a queue.
 

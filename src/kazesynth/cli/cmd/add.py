@@ -1,7 +1,11 @@
+from typing import Annotated
+
+from cyclopts import Parameter
+
 from ..helpers import Context, load_job_files, queue_jobs
 
 
-def add(files: list[str], /, *, queue: str | None = None) -> int:
+def add(files: list[str], /, *, queue: Annotated[str | None, Parameter(metavar="NAME")] = None) -> int:
     """
     Add job files to a queue.
 

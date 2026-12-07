@@ -5,6 +5,7 @@ from ..helpers import Context
 def retry(job_ids: list[int], /) -> int:
     """
     Make failed or cancelled jobs pending again.
+
     Done tasks are skipped.
 
     ```bash

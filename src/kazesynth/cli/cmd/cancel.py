@@ -7,7 +7,9 @@ from ..helpers import Context
 
 async def cancel(job_ids: list[int], /) -> int:
     """
-    Cancel pending or running jobs. A running job stops at once.
+    Cancel pending or running jobs.
+
+    A running job stops at once.
 
     ```
     kaze cancel 3 4

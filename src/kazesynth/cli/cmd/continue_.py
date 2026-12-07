@@ -4,8 +4,9 @@ from ..helpers import Context
 
 def continue_(job_ids: list[int], /) -> int:
     """
-    Make failed or cancelled jobs pending again, keeping the video already encoded.
+    Like retry, but keep the video already encoded.
 
+    Kazé makes failed or cancelled jobs pending again.
     A stopped x264 or x265 encode continues from its last complete GOP.
     Done tasks are skipped.
 

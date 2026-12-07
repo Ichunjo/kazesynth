@@ -1,3 +1,6 @@
+from typing import Annotated
+
+from cyclopts import Parameter
 from rich.text import Text
 
 from ...client import RemoteScheduler
@@ -8,9 +11,10 @@ from ..console import out, styled_state
 from ..helpers import Context
 
 
-async def jobs(*, queue: str | None = None) -> int:
+async def jobs(*, queue: Annotated[str | None, Parameter(metavar="NAME")] = None) -> int:
     """
     List jobs and their tasks.
+
     The first line says whether a Kazé process is running jobs.
 
     Args:

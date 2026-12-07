@@ -6,7 +6,7 @@ from ..helpers import Context
 
 async def env(python: Path, /) -> int:
     """
-    Validate a Python interpreter (test command).
+    Validate a Python interpreter.
 
     Args:
         python: Interpreter to validate.

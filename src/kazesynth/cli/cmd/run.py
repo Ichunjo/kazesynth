@@ -1,3 +1,6 @@
+from typing import Annotated
+
+from cyclopts import Parameter
 from rich.text import Text
 
 from ... import power
@@ -6,7 +9,12 @@ from ...server import serve_jobs
 from ..helpers import Context, LoadedJob, Printer, load_job_files
 
 
-async def run(*files: str, queue: str | None = None, background: bool = False, shutdown: bool = False) -> int:
+async def run(
+    *files: str,
+    queue: Annotated[str | None, Parameter(metavar="NAME")] = None,
+    background: bool = False,
+    shutdown: bool = False,
+) -> int:
     """
     Run queued jobs until nothing more can run.
 
