@@ -167,7 +167,7 @@ class NewJobScreen(KazeScreen):
                 yield Input(id="mux-name")
                 yield Checkbox("Keep the encoded tracks after muxing", value=True, compact=True, id="keep")
                 yield Label("Chapter file (XML or OGM text; empty: none)")
-                yield Input(suggester=PathSuggester(frozenset({".xml", ".txt"})), id="chapters")
+                yield Input(suggester=PathSuggester(frozenset({".xml", ".txt", ".ogm"})), id="chapters")
                 yield Label('Attachments: files or patterns, separated by spaces. Quote spaces: "D:\\ep 01\\fonts\\*"')
                 yield Input(id="attachments")
                 yield Label("Other mkvmerge options for the whole MKV, e.g. --no-date")
