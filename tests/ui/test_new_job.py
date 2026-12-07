@@ -332,6 +332,69 @@ async def test_new_job_adds_changes_and_removes_extra_mux_files(paths: Paths, tm
         assert screen.build_spec().mux is None
 
 
+async def test_muxed_tracks_go_to_the_work_folder(paths: Paths, tmp_path: Path, worker: Path) -> None:
+    app = make_app(paths, worker)
+    out = (tmp_path / "out").resolve()
+
+    async with app.run_test(size=SIZE) as pilot:
+        screen = NewJobScreen()
+        app.push_screen(screen)
+        await wait_for(pilot, lambda: bool(screen.query("#work-folder")))
+        screen._script = tmp_path / "clip.vpy"
+        screen._python = Path(sys.executable)
+        screen._show_outputs({0: _video_node(0, "YUV420P10", None)})
+        screen._submit_nodes()
+        await wait_for(pilot, lambda: screen._step == "step-output")
+        screen.query_one("#folder", Input).value = str(out)
+        work = screen.query_one("#work-folder", Input)
+
+        def paths_of(spec: JobSpec) -> tuple[Path, Path | None]:
+            return spec.tracks[0].output, spec.mux.output if spec.mux else None
+
+        assert paths_of(screen.build_spec()) == (out / "raw" / "clip_0.bin", out / "clip.mkv"), "the default"
+        work.value = "."
+        assert paths_of(screen.build_spec()) == (out / "clip_0.bin", out / "clip.mkv"), "relative to the output folder"
+        work.value = f'"{tmp_path / "tracks"}"'
+        assert paths_of(screen.build_spec()) == ((tmp_path / "tracks").resolve() / "clip_0.bin", out / "clip.mkv")
+        screen.query_one("#mux", Checkbox).value = False
+        assert paths_of(screen.build_spec()) == (out / "clip_0.bin", None), "without a mux, the tracks are the result"
+
+
+async def test_edit_job_moves_default_tracks_with_the_output_folder(paths: Paths, tmp_path: Path, worker: Path) -> None:
+    app = make_app(paths, worker)
+    out, other = (tmp_path / "out").resolve(), (tmp_path / "other").resolve()
+    spec = JobSpec(
+        name="ep01",
+        script=tmp_path / "clip.vpy",
+        tracks=(TrackSpec(node=0, encoder=EncoderSettings("fake-video"), output=out / "raw" / "ep01_0.bin"),),
+        mux=MuxSpec(output=out / "ep01.mkv", title="ep01"),
+    )
+
+    async with app.run_test(size=SIZE) as pilot:
+        screen = NewJobScreen(edit=JobRecord(1, "default", spec, State.PENDING))
+        app.push_screen(screen)
+        await wait_for(pilot, lambda: bool(screen.query("#nodes")))
+        screen._script = spec.script
+        screen._python = Path(sys.executable)
+        screen._show_outputs({0: _video_node(0, "YUV420P10", None)})
+        screen._submit_nodes()
+        await wait_for(pilot, lambda: screen._step == "step-output")
+
+        assert screen.query_one("#folder", Input).value == str(out), "the folder of the MKV"
+        assert screen.query_one("#work-folder", Input).value == "", "the tracks are in the default folder"
+        assert screen.build_spec().tracks == spec.tracks
+        screen.query_one("#folder", Input).value = str(other)
+        new = screen.build_spec()
+        assert new.tracks[0].output == other / "raw" / "ep01_0.bin"
+        assert new.mux is not None
+        assert new.mux.output == other / "ep01.mkv"
+
+        # Turning the mux off moves the tracks to the output folder, even with the other fields unchanged.
+        screen.query_one("#folder", Input).value = str(out)
+        screen.query_one("#mux", Checkbox).value = False
+        assert screen.build_spec().tracks[0].output == out / "ep01_0.bin"
+
+
 async def test_edit_job_keeps_what_the_wizard_does_not_show(
     paths: Paths, tmp_path: Path, worker: Path, vs_python: Path
 ) -> None:

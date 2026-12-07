@@ -57,7 +57,9 @@ Everything the worker and the encoder print goes to the log of the task,
 which you can read in the job details of the TUI.
 
 When every track is encoded, the mux task calls mkvmerge with the track files and the other inputs.
-If the job asks for it, Kazé then deletes the track files.
+mkvmerge writes to a temporary file that ends in `.muxing`, and Kazé gives it the name of the MKV only when mkvmerge succeeds.
+So the output folder never holds a half-written MKV, even when a mux fails or you stop it.
+If the job asks for it, Kazé then deletes the track files, and their folder when it is empty.
 
 Because each task is recorded in the database as it finishes, an interrupted job never has to start from nothing.
 A retry skips the tasks that are done, and continue even keeps the part of the video that was already encoded.

@@ -10,6 +10,9 @@ from .adapters import OptionValue
 type NodeRef = int | Literal["first", "last"]
 """An output index, or the first or last output of the kind the encoder needs (video or audio)."""
 
+RAW_FOLDER = "raw"
+"""The folder next to the MKV where a muxed job puts its track files by default."""
+
 
 class State(StrEnum):
     PENDING = "pending"

@@ -41,7 +41,7 @@ Each `[[track]]` encodes one output of the script.
 | `binary`     | path or name    | `[tools]`, then `PATH`         | The encoder executable.                                           |
 | `options`    | inline table    | none                           | Encoder options. Each one becomes a flag.                         |
 | `extra_args` | list of text    | none                           | Encoder arguments, passed unchanged after the options.            |
-| `output`     | path            | `<job file name>_<node>.<ext>` | The encoded track file.                                           |
+| `output`     | path            | `<job file name>_<node>.<ext>` | The encoded track file. See below for its folder.                 |
 | `language`   | text            | none                           | The language of the track in the MKV, like `jpn`.                 |
 | `name`       | text            | none                           | The name of the track in the MKV.                                 |
 | `default`    | boolean         | mkvmerge decides               | The default flag of the track.                                    |
@@ -73,6 +73,12 @@ The default `output` has the extension of the encoder:
 - `.opus`
 - `.m4a` for qaac
 
+Without `output`, the folder of the track depends on the mux.
+When the job has a `[mux]` table, the track goes into a `raw` folder next to the MKV file,
+so the folder of the MKV only holds finished files.
+Without a mux, the track file is the result, and it goes next to the job file.
+A track with its own `output` is always written there.
+
 ## `[mux]`
 
 The `[mux]` table asks mkvmerge to put the encoded tracks into one MKV file,
@@ -88,7 +94,8 @@ in the order of the `[[track]]` tables, followed by the `[[mux.input]]` files.
 | `extra_args`         | list of text  | none     | mkvmerge arguments for the whole file, passed unchanged.           |
 | `input`              | array         | none     | The `[[mux.input]]` tables.                                        |
 
-With `keep_intermediates = false`, Kazé deletes the track files once the job succeeds.
+With `keep_intermediates = false`, Kazé deletes the track files once the job succeeds,
+and then removes their folder if it is empty, such as the default `raw` folder.
 This saves disk space, but a job without its video file cannot be [patched](../fixing.md#patch-frames-of-a-finished-encode) later.
 
 Kazé expands `attachments` just before the mux.

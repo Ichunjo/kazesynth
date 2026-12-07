@@ -12,7 +12,7 @@ import tomlkit
 
 from .adapters import Adapter
 from .config import ENCODER_KEYS, ConfigError, ProjectConfig, Table, check_writable, resolve_encoder
-from .model import EncoderSettings, ExtraInput, JobSpec, MuxSpec, NodeRef, TrackSpec
+from .model import RAW_FOLDER, EncoderSettings, ExtraInput, JobSpec, MuxSpec, NodeRef, TrackSpec
 
 _META_KEYS = {"language", "name", "default", "forced"}
 # The keys of each table of a job file. TEMPLATE and config.PROJECT_TEMPLATE list them all.
@@ -40,7 +40,8 @@ tool = "x265"                          # x264, x265, flac, opusenc or qaac.
 # binary = "tools/x265.exe"            # Default: [tools] in the settings, then PATH.
 # options = { crf = 16 }               # Encoder options.
 # extra_args = []                      # Encoder arguments, passed unchanged.
-# output = "episode.hevc"              # Default: <job file name>_<node>.<ext>.
+# output = "episode.hevc"              # Default: <job file name>_<node>.<ext>,
+#                                      # in a raw folder next to the MKV when the job muxes.
 # language = "jpn"                     # Mux properties of the track.
 # name = "Japanese"
 # default = true
@@ -87,21 +88,6 @@ def parse_job(
     name = table.string_or_none("name") or default_name
     python = table.string_or_none("python")
 
-    tracks: list[TrackSpec] = []
-    for track in table.tables("track"):
-        track.check_keys(TRACK_KEYS)
-        node = _node(track)
-        encoder = resolve_encoder(track, presets, base_dir)
-        adapter = adapters.get(encoder.tool)
-        if adapter is None:
-            raise ConfigError(f"{track.where}: unknown tool {encoder.tool!r} (known: {', '.join(sorted(adapters))})")
-
-        output = track.string_or_none("output") or f"{default_name}_{node}{adapter.extension}"
-        tracks.append(TrackSpec(node=node, encoder=encoder, output=_path(base_dir, output), meta=track.to_track_meta()))
-
-    if not tracks:
-        raise ConfigError(f"{table.where}: a job needs at least one [[track]]")
-
     mux: MuxSpec | None = None
     if table.has("mux"):
         mux_table = table.table("mux")
@@ -129,6 +115,27 @@ def parse_job(
             chapters=_path(base_dir, chapters) if chapters else None,
             attachments=tuple(_path(base_dir, entry) for entry in mux_table.str_list("attachments")),
         )
+
+    tracks: list[TrackSpec] = []
+    for track in table.tables("track"):
+        track.check_keys(TRACK_KEYS)
+        node = _node(track)
+        encoder = resolve_encoder(track, presets, base_dir)
+        adapter = adapters.get(encoder.tool)
+        if adapter is None:
+            raise ConfigError(f"{track.where}: unknown tool {encoder.tool!r} (known: {', '.join(sorted(adapters))})")
+
+        file_name = f"{default_name}_{node}{adapter.extension}"
+        if explicit := track.string_or_none("output"):
+            output = _path(base_dir, explicit)
+        elif mux is not None:
+            output = mux.output.parent / RAW_FOLDER / file_name
+        else:
+            output = _path(base_dir, file_name)
+        tracks.append(TrackSpec(node=node, encoder=encoder, output=output, meta=track.to_track_meta()))
+
+    if not tracks:
+        raise ConfigError(f"{table.where}: a job needs at least one [[track]]")
 
     return JobSpec(
         name=name,

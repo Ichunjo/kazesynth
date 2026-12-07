@@ -109,6 +109,7 @@ def test_expand_replaces_placeholders_in_every_string(tmp_path: Path) -> None:
     assert video.encoder == EncoderSettings(
         tool="x265", options={"preset": "slow", "crf": 15}, extra_args=("--zones", "0,01")
     ), "the project presets are used"
+    assert video.output == folder / "out" / "raw" / "show_01_0.hevc", "a muxed track goes next to the MKV"
     assert audio.output == folder / "audio" / "01.flac"
     assert spec.mux is not None
     assert spec.mux.output == folder / "out" / "Show - 01.mkv"

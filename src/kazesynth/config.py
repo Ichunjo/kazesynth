@@ -332,7 +332,8 @@ node = "last"                          # The output index, as in set_output(), o
 preset = "x265-show"                   # A preset, or tool and binary as in the next track.
 # options = { crf = 14 }               # Replace the same preset options.
 # extra_args = []                      # Come after the preset arguments.
-# output = "ep{ep}.hevc"               # Default: <template name>_<values>_<node>.<ext>.
+# output = "ep{ep}.hevc"               # Default: <template name>_<values>_<node>.<ext>,
+#                                      # in a raw folder next to the MKV when the job muxes.
 # language = "jpn"                     # Mux properties of the track.
 # name = "Japanese"
 # default = true

@@ -100,6 +100,7 @@ Placeholders work in every string of the template, also inside lists and tables,
 
 Without `name`, each job is named after the template and its values, like `show_01`,
 and so are the default track files.
+As in a job file, they go into a `raw` folder next to the MKV when the template has a mux.
 
 ### Giving values
 

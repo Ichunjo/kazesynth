@@ -84,17 +84,19 @@ The last step asks for the job name, the name of the MKV file and the queue.
 **Add job** puts the job in the queue.
 The TUI starts the background process by itself, so the job starts right away, and `/jobs` shows its progress.
 The audio is encoded first, then the video, then the mux.
-When the job is done, the folder holds the MKV file and the two encoded tracks.
+When the job is done, the folder holds the MKV file,
+and the two encoded tracks are in a `raw` folder next to it.
 
 ```
-ep01_0.hevc      the video track (<job name>_<output>.<ext>)
-ep01_1.flac      the audio track
-Show - 01.mkv    the final file
+Show - 01.mkv        the final file
+raw/ep01_0.hevc      the video track (<job name>_<output>.<ext>)
+raw/ep01_1.flac      the audio track
 ```
 
 The track files stay after the mux, which is handy if you want to check them
 or [patch a few frames](fixing.md#patch-frames-of-a-finished-encode) later.
 If you would rather have them deleted, you can untick "Keep the encoded tracks after muxing" in the last step.
+Kazé then also removes the `raw` folder when it is empty.
 
 You can close the TUI while the job runs. Kazé asks whether to keep the job running in the background,
 and the encode goes on without the TUI.

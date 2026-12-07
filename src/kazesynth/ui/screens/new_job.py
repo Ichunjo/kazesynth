@@ -31,7 +31,7 @@ from ... import envs
 from ...adapters import mkvmerge
 from ...envs import EnvironmentInfo
 from ...exception import DaemonError
-from ...model import EncoderSettings, ExtraInput, JobRecord, JobSpec, MuxSpec, TrackMeta, TrackSpec
+from ...model import RAW_FOLDER, EncoderSettings, ExtraInput, JobRecord, JobSpec, MuxSpec, TrackMeta, TrackSpec
 from ...tools import missing_tools
 from ...workerio import WorkerError, find_output, probe
 from ..base import (
@@ -114,8 +114,8 @@ class NewJobScreen(KazeScreen):
         super().__init__()
         self._edit = edit
         self._output_filled = False
-        self._output_defaults: tuple[str, str, str] | None = None
-        """Name, folder and MKV name as prefilled; unchanged means "keep the job's paths"."""
+        self._output_defaults: tuple[str, str, str, str] | None = None
+        """Name, folder, MKV name and work folder as prefilled; unchanged means "keep the job's paths"."""
         self._step = _STEPS[0]
         self._script: Path | None = None
         self._args: dict[str, str] = {}
@@ -165,6 +165,8 @@ class NewJobScreen(KazeScreen):
                 yield Checkbox("Mux the tracks into an MKV file", value=True, compact=True, id="mux")
                 yield Label("MKV file name (empty: <job name>.mkv)")
                 yield Input(id="mux-name")
+                yield Label(f"Folder of the encoded tracks when muxing (empty: {RAW_FOLDER} in the output folder)")
+                yield Input(suggester=PathSuggester(frozenset()), id="work-folder")
                 yield Checkbox("Keep the encoded tracks after muxing", value=True, compact=True, id="keep")
                 yield Label("Chapter file (XML or OGM text; empty: none)")
                 yield Input(suggester=PathSuggester(frozenset({".xml", ".txt", ".ogm"})), id="chapters")
@@ -243,7 +245,7 @@ class NewJobScreen(KazeScreen):
             case "python-other" if unquote(event.value):
                 self._add_candidate(Path(unquote(event.value)).expanduser(), "entered by you")
                 event.input.value = ""
-            case "name" | "folder" | "mux-name" | "chapters" | "attachments" | "mux-args":
+            case "name" | "folder" | "mux-name" | "work-folder" | "chapters" | "attachments" | "mux-args":
                 self._add_job()
             case _:
                 pass
@@ -330,25 +332,29 @@ class NewJobScreen(KazeScreen):
             self.query_one("#name", Input).value.strip(),
             unquote(self.query_one("#folder", Input).value),
             self.query_one("#mux-name", Input).value.strip(),
+            unquote(self.query_one("#work-folder", Input).value),
         )
         name = raw[0] or self._script.stem
         folder = Path(raw[1] or self._script.parent).expanduser().resolve()
+        muxed = self.query_one("#mux", Checkbox).value
+        # A relative work folder starts at the output folder. Without a mux, the tracks are the result.
+        track_folder = (folder / Path(raw[3] or RAW_FOLDER).expanduser()).resolve() if muxed else folder
         original = self._edit.spec if self._edit else None
-        # When editing, unchanged name, folder and MKV name keep the job's own paths,
+        # When editing, unchanged name, folders, MKV name and mux keep the job's own paths,
         # which may come from a job file with custom names.
-        keep_paths = original is not None and raw == self._output_defaults
+        keep_paths = original is not None and raw == self._output_defaults and muxed == (original.mux is not None)
 
         tracks: list[TrackSpec] = []
         for index, choice in sorted(self._choices.items()):
             if not choice.use:
                 continue
-            default = folder / f"{name}_{index}{self.kaze.adapters[choice.encoder.tool].extension}"
+            default = track_folder / f"{name}_{index}{self.kaze.adapters[choice.encoder.tool].extension}"
             output = choice.track.output if keep_paths and choice.track else default
             node = choice.track.node if choice.track else index
             tracks.append(TrackSpec(node=node, encoder=choice.encoder, output=output, meta=choice.meta))
 
         mux = None
-        if self.query_one("#mux", Checkbox).value:
+        if muxed:
             old_mux = original.mux if original else None
             output = folder / (raw[2] or f"{name}.mkv")
             if keep_paths and old_mux is not None:
@@ -628,11 +634,18 @@ class NewJobScreen(KazeScreen):
         assert self._script is not None
 
         self._output_filled = True
-        name, folder, mux_name = self._script.stem, str(self._script.parent), ""
+        name, folder, mux_name, work = self._script.stem, str(self._script.parent), "", ""
         if self._edit is not None:
             spec = self._edit.spec
             name = spec.name
-            folder = str(spec.tracks[0].output.parent) if spec.tracks else folder
+            track_folder = spec.tracks[0].output.parent if spec.tracks else None
+            if spec.mux is not None:
+                folder = str(spec.mux.output.parent)
+                # Empty when the tracks are in the default folder, so they follow a new output folder.
+                if track_folder is not None and track_folder != spec.mux.output.parent / RAW_FOLDER:
+                    work = str(track_folder)
+            elif track_folder is not None:
+                folder = str(track_folder)
             self.query_one("#mux", Checkbox).value = spec.mux is not None
 
             if spec.mux is not None:
@@ -649,7 +662,8 @@ class NewJobScreen(KazeScreen):
         self.query_one("#name", Input).value = name
         self.query_one("#folder", Input).value = folder
         self.query_one("#mux-name", Input).value = mux_name
-        self._output_defaults = (name, folder, mux_name)
+        self.query_one("#work-folder", Input).value = work
+        self._output_defaults = (name, folder, mux_name, work)
 
     def _chapters(self) -> Path | None:
         """The chapter file of the form. Raises ValueError when it does not exist."""

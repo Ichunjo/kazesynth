@@ -193,6 +193,21 @@ async def test_attachment_pattern_without_files_fails_the_mux(
     assert [t.state for t in h.store.tasks(job_id)] == [State.DONE, State.DONE, State.FAILED]
 
 
+@pytest.mark.skipif(not shutil.which("mkvmerge"), reason="needs mkvmerge")
+async def test_failed_mux_leaves_no_mkv(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
+    # mkvmerge cannot read the fake track files, so the mux fails.
+    h = Harness(paths, worker, Settings())
+    out = tmp_path / "out"
+    out.mkdir()
+    stale = out / "job.mkv.muxing"
+    stale.write_bytes(b"left by a crash")
+    job_id = h.scheduler.add_job(_spec(vs_python, out / "raw")._replace(mux=MuxSpec(output=out / "job.mkv")))
+    await h.run()
+
+    assert [t.state for t in h.store.tasks(job_id)] == [State.DONE, State.DONE, State.FAILED]
+    assert sorted(path.name for path in out.iterdir()) == ["raw"], "no MKV and no temporary file"
+
+
 # Short jobs are enough for the two tests below: the scheduler starts every allowed job
 # in one pass, and each job reports "running" before it can finish.
 
@@ -466,10 +481,12 @@ async def test_real_encode_and_mux(vs_python: Path, worker: Path, paths: Paths, 
             TrackSpec(
                 node=0,
                 encoder=EncoderSettings("x264", options={"preset": "ultrafast"}),
-                output=out / "v.264",
+                output=out / "raw" / "v.264",
                 meta=TrackMeta(language="jpn", name="Video"),
             ),
-            TrackSpec(node=1, encoder=EncoderSettings("flac"), output=out / "a.flac", meta=TrackMeta(language="jpn")),
+            TrackSpec(
+                node=1, encoder=EncoderSettings("flac"), output=out / "raw" / "a.flac", meta=TrackMeta(language="jpn")
+            ),
         ),
         mux=MuxSpec(
             output=out / "real.mkv",
@@ -486,8 +503,9 @@ async def test_real_encode_and_mux(vs_python: Path, worker: Path, paths: Paths, 
     job = h.store.get_job(job_id)
     assert job is not None
     assert job.state == State.DONE, job.reason
-    assert not (out / "v.264").exists(), "intermediates are deleted after the mux"
-    assert not (out / "a.flac").exists()
+    assert [path.name for path in out.iterdir()] == ["real.mkv"], (
+        "the track files and their empty folder are deleted after the mux, and no temporary file is left"
+    )
 
     mkvmerge = shutil.which("mkvmerge")
     assert mkvmerge is not None

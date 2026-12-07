@@ -63,7 +63,7 @@ def test_load_job_file(tmp_path: Path) -> None:
 
     video, audio = spec.tracks
     assert video.encoder == PRESETS["x265-slow"], "the preset is copied into the job"
-    assert video.output == (tmp_path / "ep01_0.hevc").resolve(), "default output name"
+    assert video.output == (tmp_path / "raw" / "ep01_0.hevc").resolve(), "default output, next to the MKV"
     assert video.meta == TrackMeta(language="jpn", default=True)
     assert audio.encoder == EncoderSettings(tool="flac", options={"compression-level-8": True})
     assert audio.output == (tmp_path / "out" / "audio.flac").resolve()
@@ -184,6 +184,22 @@ def test_default_name_is_file_name(tmp_path: Path) -> None:
     spec = load_job_file(_write(tmp_path, 'script = "a.vpy"\n[[track]]\nnode = 0\ntool = "x264"\n'), {}, ADAPTERS)
     assert spec.name == "ep01"
     assert spec.mux is None
+    assert spec.tracks[0].output == (tmp_path / "ep01_0.264").resolve(), "without a mux, the track is the result"
+
+
+def test_muxed_tracks_go_to_a_raw_folder_next_to_the_mkv(tmp_path: Path) -> None:
+    text = (
+        'script = "a.vpy"\n'
+        '[[track]]\nnode = 0\ntool = "x265"\n'
+        '[[track]]\nnode = 1\ntool = "flac"\noutput = "audio.flac"\n'
+        '[mux]\noutput = "out/ep01.mkv"\n'
+    )
+    spec = load_job_file(_write(tmp_path, text), {}, ADAPTERS)
+
+    assert [track.output for track in spec.tracks] == [
+        (tmp_path / "out" / "raw" / "ep01_0.hevc").resolve(),
+        (tmp_path / "audio.flac").resolve(),
+    ], "an explicit output wins"
 
 
 def test_node_can_be_first_or_last(tmp_path: Path) -> None:

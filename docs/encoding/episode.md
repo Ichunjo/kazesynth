@@ -76,7 +76,8 @@ In the TUI, `/import` adds the job file to a queue, and the job starts right awa
 You could also skip the file entirely, since `/new` builds the same job from the script, step by step.
 From the command line, `kaze run ep01.toml` adds the job and runs it in your terminal.
 
-When the job is done, the folder holds the MKV file and the two encoded tracks, `ep01_0.hevc` and `ep01_1.flac`.
+When the job is done, the folder holds the MKV file,
+and the two encoded tracks, `ep01_0.hevc` and `ep01_1.flac`, are in a `raw` folder next to it.
 Their names come from the job file and the node, unless a track sets its own `output`.
 The tracks stay after the mux, so you can check them or [patch a few frames](../fixing.md#patch-frames-of-a-finished-encode) later.
 If you do not need them, you can add `keep_intermediates = false` to `[mux]`.

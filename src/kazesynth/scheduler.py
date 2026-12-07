@@ -443,6 +443,10 @@ class Scheduler:
         if spec.mux is not None and not spec.mux.keep_intermediates:
             for track in spec.tracks:
                 track.output.unlink(missing_ok=True)
+            for folder in {track.output.parent for track in spec.tracks}:
+                # Only an empty folder is removed, such as the raw folder of the tracks.
+                with contextlib.suppress(OSError):
+                    folder.rmdir()
         return State.DONE, None
 
     def _resolve_python(self, spec: JobSpec) -> Path:
@@ -637,15 +641,23 @@ class Scheduler:
             raise TaskFailedError(f"Cannot mux: {error}") from error
 
         spec.mux.output.parent.mkdir(parents=True, exist_ok=True)
-        command = mkvmerge.build_args(binary, spec.mux, tracks, attachments)
+        # mkvmerge writes a temporary file, renamed only on success.
+        target = spec.mux.output.with_name(f"{spec.mux.output.name}.muxing")
+        command = mkvmerge.build_args(binary, spec.mux._replace(output=target), tracks, attachments)
 
         log.write(f"=== muxer: {format_command(command)}\n")
         run = MuxRun(command, self._output_handler(active.job.id, index, log))
         active.run = run
         try:
-            result = await run.run()
-        except OSError as error:
-            raise TaskFailedError(f"Cannot start mkvmerge: {error}") from error
+            try:
+                result = await run.run()
+            except OSError as error:
+                raise TaskFailedError(f"Cannot start mkvmerge: {error}") from error
+            finally:
+                active.run = None
+            if result.status == Status.DONE:
+                # An OSError here fails the task.
+                target.replace(spec.mux.output)
         finally:
-            active.run = None
+            target.unlink(missing_ok=True)
         return State(result.status), result.reason
