@@ -221,7 +221,7 @@ def parse_option_value(text: str) -> OptionValue:
     return number if str(number) == text else text
 
 
-SETTINGS_KEYS = {"theme", "default_python", "on_failure", "max_parallel_jobs", "tools"}
+SETTINGS_KEYS = {"theme", "default_python", "on_failure", "max_parallel_jobs", "keep_awake", "tools"}
 
 
 class Settings(NamedTuple):
@@ -231,6 +231,8 @@ class Settings(NamedTuple):
     tools: Mapping[str, str] = {}
     theme: str | None = None
     """TUI theme name (a Textual built-in, e.g. "catppuccin-frappe"). None: the app default."""
+    keep_awake: bool = True
+    """Stop the computer from sleeping when idle while jobs run."""
 
     def resolve_binary(self, tool: str, default: str, explicit: str | None = None) -> str | None:
         """
@@ -242,7 +244,11 @@ class Settings(NamedTuple):
         return shutil.which(candidate)
 
     def save(self, path: Path) -> None:
-        data: dict[str, TomlValue] = {"on_failure": str(self.on_failure), "max_parallel_jobs": self.max_parallel_jobs}
+        data: dict[str, TomlValue] = {
+            "on_failure": str(self.on_failure),
+            "max_parallel_jobs": self.max_parallel_jobs,
+            "keep_awake": self.keep_awake,
+        }
 
         if self.theme is not None:
             data = {"theme": self.theme, **data}
@@ -274,6 +280,7 @@ class Settings(NamedTuple):
             max_parallel_jobs=table.integer("max_parallel_jobs", 0),
             tools=table.str_dict("tools"),
             theme=table.string_or_none("theme"),
+            keep_awake=table.boolean_or_none("keep_awake") is not False,
         )
 
 

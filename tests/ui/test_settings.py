@@ -6,7 +6,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from textual.widgets import DataTable, Input, Select
+from textual.widgets import Checkbox, DataTable, Input, Select
 
 from kazesynth.config import Settings
 from kazesynth.paths import Paths
@@ -32,6 +32,19 @@ async def test_settings_save_asks_before_dropping_comments(paths: Paths, worker:
         await wait_for(pilot, lambda: app.settings.max_parallel_jobs == 2)
     data = tomllib.loads(app.paths.settings_file.read_text(encoding="utf-8"))
     assert data["max_parallel_jobs"] == 2
+
+
+async def test_settings_save_keep_awake(paths: Paths, worker: Path) -> None:
+    app = make_app(paths, worker)
+
+    async with app.run_test(size=SIZE) as pilot:
+        app.action_show_settings()
+        await pilot.pause()
+        app.screen.query_one("#keep-awake", Checkbox).value = False
+        await pilot.press("ctrl+s")
+        await wait_for(pilot, lambda: not app.settings.keep_awake)
+    data = tomllib.loads(app.paths.settings_file.read_text(encoding="utf-8"))
+    assert data["keep_awake"] is False
 
 
 async def test_settings_save_error_does_not_close_the_app(paths: Paths, worker: Path) -> None:

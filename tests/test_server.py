@@ -24,7 +24,7 @@ from kazesynth.scheduler import CLOSED_REASON, JobChanged, JobPaused, QueueChang
 from kazesynth.server import serve_jobs
 from kazesynth.store import Store
 
-from .helpers import FAKES, SchedulerRecorder, slow_spec
+from .helpers import FAKES, PowerRecorder, SchedulerRecorder, slow_spec
 
 
 async def start_host(paths: Paths, worker: Path, *, grace: float | None = 60.0) -> asyncio.Task[None]:
@@ -203,7 +203,50 @@ async def test_without_grace_an_idle_host_returns(paths: Paths, worker: Path) ->
     assert read_info(paths.daemon_file) is None
 
 
+async def test_a_running_job_keeps_the_computer_awake(host: Paths, tmp_path: Path, fake_power: PowerRecorder) -> None:
+    recorder = SchedulerRecorder()
+    client = await connected(host, recorder)
+    job_id = await client.add_job(_failing_spec(tmp_path))
+    await recorder.wait_until(lambda: State.FAILED in recorder.job_states(job_id))
+    # The server calls the system before it sends the event, so the calls are done.
+    assert fake_power.calls == ["hold", "release"]
+    await client.close()
+
+
+async def test_keep_awake_can_be_turned_off(host: Paths, tmp_path: Path, fake_power: PowerRecorder) -> None:
+    Settings(keep_awake=False).save(host.settings_file)
+    recorder = SchedulerRecorder()
+    client = await connected(host, recorder)
+    await client.reload_settings()
+    job_id = await client.add_job(_failing_spec(tmp_path))
+    await recorder.wait_until(lambda: State.FAILED in recorder.job_states(job_id))
+    assert fake_power.calls == []
+    await client.close()
+
+
 # With VapourSynth
+
+
+async def test_reload_settings_changes_keep_awake(
+    vs_python: Path, host: Paths, tmp_path: Path, fake_power: PowerRecorder
+) -> None:
+    recorder = SchedulerRecorder()
+    client = await connected(host, recorder)
+    job_id = await client.add_job(slow_spec(vs_python, tmp_path / "out"))
+    await recorder.wait_until(lambda: recorder.has_progress(job_id))
+    assert fake_power.calls == ["hold"]
+
+    Settings(keep_awake=False).save(host.settings_file)
+    await client.reload_settings()
+    assert fake_power.calls == ["hold", "release"]
+    Settings().save(host.settings_file)
+    await client.reload_settings()
+    assert fake_power.calls == ["hold", "release", "hold"]
+
+    await client.cancel_job(job_id)
+    await recorder.wait_until(lambda: State.CANCELLED in recorder.job_states(job_id))
+    assert fake_power.calls == ["hold", "release", "hold", "release"]
+    await client.close()
 
 
 async def test_pause_cancel_and_replay(vs_python: Path, host: Paths, tmp_path: Path) -> None:

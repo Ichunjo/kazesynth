@@ -40,6 +40,7 @@ Kazé then uses `$KAZE_HOME/config` as `<config>`, and keeps its data, cache and
 | `default_python`    | none                | The interpreter for scripts where Kazé finds no other.                  |
 | `on_failure`        | `"stop"`            | What new queues do after a failed job, `"stop"` or `"continue"`.        |
 | `max_parallel_jobs` | `0`                 | The most jobs that run at the same time over all queues. 0 is no limit. |
+| `keep_awake`        | `true`              | Keep the computer awake while jobs run.                                 |
 | `tools`             | none                | The `[tools]` table, with the executable of each tool.                  |
 
 ```toml title="settings.toml"
@@ -60,6 +61,10 @@ If you work without virtual environments, this is the one key you will want to s
 `on_failure` only applies to queues created after you change it.
 Each existing queue keeps its own value, which you change with `kaze queue` or in the Queues screen.
 [Queues](../queues.md) explains both choices.
+
+`keep_awake` stops the computer from going to sleep after a time without use while a job runs.
+The screen can still turn off.
+[Overnight encodes](../queues.md#overnight-encodes) explains what it does and what it cannot prevent.
 
 ## Tools
 

@@ -9,7 +9,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, VerticalScroll
 from textual.validation import Integer
-from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Select, Static
+from textual.widgets import Button, Checkbox, DataTable, Footer, Header, Input, Label, Select, Static
 
 from ...adapters import mkvmerge
 from ...config import Settings, may_have_comments
@@ -55,6 +55,12 @@ class SettingsScreen(KazeScreen):
             )
             yield Label("Maximum parallel jobs over all queues (0 = no limit)")
             yield Input(str(settings.max_parallel_jobs), id="max-parallel", validators=[Integer(minimum=0)])
+            yield Checkbox(
+                "Keep the computer awake while jobs run",
+                value=settings.keep_awake,
+                compact=True,
+                id="keep-awake",
+            )
             yield Label("Tool binaries (enter: change, delete: unset, so the tool is found in PATH)")
             yield DataTable(id="tools", cursor_type="row", zebra_stripes=True)
             with Horizontal(classes="dialog-buttons"):
@@ -105,6 +111,7 @@ class SettingsScreen(KazeScreen):
             max_parallel_jobs=limit,
             tools=self._tools.copy(),
             theme=theme,
+            keep_awake=self.query_one("#keep-awake", Checkbox).value,
         )
 
         path = self.kaze.paths.settings_file

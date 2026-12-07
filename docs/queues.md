@@ -63,6 +63,17 @@ The background process writes its own errors to `daemon.log`,
 in the logs folder (see [Where Kazé looks](configuration/where-kaze-looks.md#kazes-own-files)).
 If the TUI reports that the background process failed to start, this file says why.
 
+## Overnight encodes
+
+### Keep awake
+
+Kazé keeps the computer awake while a job runs, so a long encode is not stopped by the sleep that follows a time without use.
+The screen can still turn off.
+
+If you close the lid of a laptop or choose Sleep yourself, the computer still goes to sleep, and the encode waits until it wakes up.
+You can turn this off with the `keep_awake` [setting](configuration/settings.md),
+or with the checkbox in the Settings screen of the TUI.
+
 ## When Kazé stops unexpectedly
 
 If the process that runs jobs ends while a job is running,

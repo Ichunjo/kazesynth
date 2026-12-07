@@ -17,7 +17,7 @@ def test_settings(tmp_path: Path) -> None:
     path = tmp_path / "settings.toml"
     path.write_text(
         'theme = "nord"\ndefault_python = "C:/vs/python.exe"\non_failure = "continue"\nmax_parallel_jobs = 2\n'
-        '[tools]\nx265 = "D:/x265.exe"\n',
+        'keep_awake = false\n[tools]\nx265 = "D:/x265.exe"\n',
         encoding="utf-8",
     )
     settings = Settings.load(path)
@@ -25,7 +25,16 @@ def test_settings(tmp_path: Path) -> None:
     assert settings.default_python == Path("C:/vs/python.exe")
     assert settings.on_failure is OnFailure.CONTINUE
     assert settings.max_parallel_jobs == 2
+    assert not settings.keep_awake
     assert settings.tools == {"x265": "D:/x265.exe"}
+
+
+def test_settings_survive_a_save(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    changed = Settings(Path("C:/vs/python.exe"), OnFailure.CONTINUE, 2, {"x265": "D:/x.exe"}, "nord", keep_awake=False)
+    for settings in (Settings(), changed):
+        settings.save(path)
+        assert Settings.load(path) == settings
 
 
 @pytest.mark.parametrize(
@@ -34,6 +43,7 @@ def test_settings(tmp_path: Path) -> None:
         ('on_failure = "explode"', "on_failure"),
         ("max_parallel_jobs = true", "max_parallel_jobs"),
         ("theme = 3", "theme"),
+        ('keep_awake = "yes"', "keep_awake"),
         ('colour = "red"', "unknown key"),
         ("[tools]\nx265 = 3", "x265"),
         ("not toml at all [", "settings.toml"),

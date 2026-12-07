@@ -15,10 +15,11 @@ from pathlib import Path
 
 import pytest
 
+from kazesynth import power
 from kazesynth.paths import Paths, default_paths
 from kazesynth.workerpkg import worker_path
 
-from .helpers import PATTERNS
+from .helpers import PATTERNS, PowerRecorder
 
 
 @pytest.fixture(autouse=True)
@@ -27,6 +28,19 @@ def isolated_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.
     home = tmp_path_factory.mktemp("kaze-home")
     monkeypatch.setenv("KAZE_HOME", str(home))
     return home
+
+
+@pytest.fixture(autouse=True)
+def fake_power(monkeypatch: pytest.MonkeyPatch) -> PowerRecorder:
+    """
+    Record the calls to the system, so no test keeps the real computer awake.
+
+    It only works in the test process, not in the Kazé processes that ``test_robustness.py`` starts.
+    """
+    recorder = PowerRecorder()
+    monkeypatch.setattr(power, "hold_awake", recorder.hold_awake)
+    monkeypatch.setattr(power, "release_awake", recorder.release_awake)
+    return recorder
 
 
 @pytest.fixture

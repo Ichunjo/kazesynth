@@ -205,6 +205,7 @@ but changing or deleting one means editing the file.
 - the default Python
 - what new queues do on failure
 - the maximum number of jobs that run at the same time over all queues
+- whether Kazé keeps the computer awake while jobs run
 
 The table of tools shows, for each encoder and for mkvmerge, the path Kazé uses and whether it can find it.
 ++enter++ sets a path, and ++delete++ removes it, so that Kazé looks in your `PATH` again.

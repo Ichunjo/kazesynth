@@ -80,6 +80,19 @@ class Recorder[E]:
                 self._wake.clear()
 
 
+class PowerRecorder:
+    """Stands in for ``kazesynth.power``: it records the calls instead of talking to the system."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def hold_awake(self) -> None:
+        self.calls.append("hold")
+
+    def release_awake(self) -> None:
+        self.calls.append("release")
+
+
 class SchedulerRecorder(Recorder[SchedulerEvent]):
     """Collects the events of a scheduler, or of a client connected to one."""
 

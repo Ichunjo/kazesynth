@@ -18,6 +18,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
+from . import power
 from .adapters import ADAPTERS, Adapter
 from .config import Settings
 from .control import (
@@ -72,6 +73,7 @@ class JobServer:
             poll_interval=poll_interval,
         )
         self.last_seen = time.monotonic()
+        self._settings = settings
         self._paths = paths
         self._adapters = adapters
         self._forward = on_event or (lambda _: None)
@@ -81,6 +83,7 @@ class JobServer:
         self._clients: set[asyncio.StreamWriter] = set()
         self._replay: dict[int, dict[str, SchedulerEvent]] = {}
         # For each running job, the last events that describe it. A new client gets them first.
+        self._awake = False  # True while this process keeps the computer awake
 
     @property
     def client_count(self) -> int:
@@ -113,6 +116,7 @@ class JobServer:
             run.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await run
+            self._set_awake(False)
 
     async def close(self) -> None:
         """Stop listening and disconnect every client."""
@@ -127,6 +131,8 @@ class JobServer:
     def _on_event(self, event: SchedulerEvent) -> None:
         self._forward(event)
         self._remember(event)
+        if isinstance(event, JobChanged):
+            self._set_awake(self._settings.keep_awake and self.scheduler.active_count > 0)
         if not self._clients:
             return
 
@@ -242,7 +248,9 @@ class JobServer:
                     on_failure=None if on_failure is None else OnFailure(on_failure),
                 )
             case "reload_settings":
-                scheduler.update_settings(Settings.load(self._paths.settings_file))
+                self._settings = Settings.load(self._paths.settings_file)
+                scheduler.update_settings(self._settings)
+                self._set_awake(self._settings.keep_awake and scheduler.active_count > 0)
             case "stop":
                 if self._run is not None:
                     self._run.cancel()
@@ -252,6 +260,17 @@ class JobServer:
 
     def _spec(self, request: Message) -> JobSpec:
         return spec_from_json(str(request["spec"]), self._adapters)
+
+    # Power
+    def _set_awake(self, awake: bool) -> None:
+        """Keep the computer awake, or let it sleep. Only a change calls the system."""
+        if awake == self._awake:
+            return
+        self._awake = awake
+        if awake:
+            power.hold_awake()
+        else:
+            power.release_awake()
 
 
 async def serve_jobs(
