@@ -1,6 +1,6 @@
 from collections.abc import Awaitable, Mapping
 from pathlib import Path
-from typing import ClassVar, override
+from typing import ClassVar, Final, override
 
 from textual.app import App
 from textual.binding import Binding
@@ -8,14 +8,15 @@ from textual.screen import Screen
 from textual.suggester import SuggestFromList
 from textual.widgets import HelpPanel
 
+from .. import power
 from ..adapters import ADAPTERS, Adapter
 from ..client import DaemonStarter, RemoteScheduler, start_daemon
 from ..config import ConfigError, ProjectConfig, Settings, load_presets
+from ..control import ControlEvent, ShutdownChanged
 from ..exception import DaemonError
 from ..jobfile import load_job_file
-from ..model import EncoderSettings, JobSpec
+from ..model import EncoderSettings, JobSpec, Shutdown
 from ..paths import Paths, default_paths
-from ..scheduler import SchedulerEvent
 from ..store import Store
 from ..workerpkg import worker_path
 from .base import PathSuggester, SchedulerUpdate
@@ -29,6 +30,9 @@ from .screens.new_job import NewJobScreen
 from .screens.presets import PresetsScreen
 from .screens.queues import QueuesScreen
 from .screens.settings import SettingsScreen
+
+SHUTDOWN_SUBTITLE: Final = "shuts down when done"
+"""The header subtitle while the computer shuts down once the jobs are done."""
 
 
 class KazeApp(App[None]):
@@ -73,6 +77,7 @@ class KazeApp(App[None]):
         self.scheduler = RemoteScheduler(paths, on_event=self._on_scheduler_event, start_daemon=start)
 
         self._quitting = False
+        self._shutdown_started = False
 
     @property
     def presets(self) -> dict[str, EncoderSettings]:
@@ -172,6 +177,12 @@ class KazeApp(App[None]):
         prompt = PromptDialog("Job file to add (TOML)", suggester=PathSuggester(frozenset({".toml"})))
         self.push_screen(prompt, load)
 
+    async def action_toggle_shutdown(self) -> None:
+        enabled = not self.scheduler.shutdown_when_done
+        if await self._set_shutdown(enabled=enabled):
+            done = "The computer shuts down when all jobs are done." if enabled else "The computer stays on."
+            self.notify(done)
+
     def action_toggle_keys(self) -> None:
         if self.screen.query(HelpPanel):
             self.action_hide_help_panel()
@@ -186,10 +197,17 @@ class KazeApp(App[None]):
             return
 
         async def answer(choice: str | None) -> None:
-            if choice in {"keep", "stop"}:
+            if choice == "shutdown" and not await self._set_shutdown(enabled=True):
+                return
+            if choice in {"keep", "shutdown", "stop"}:
                 await self._leave(stop_jobs=choice == "stop")
 
-        choices = [("Keep running in background", "keep"), ("Stop jobs and quit", "stop"), ("Stay", "stay")]
+        choices = [
+            ("Keep running in background", "keep"),
+            ("Keep running, then shut down", "shutdown"),
+            ("Stop jobs and quit", "stop"),
+            ("Stay", "stay"),
+        ]
         self.push_screen(ChoiceDialog(f"{running} job(s) are running.", choices), answer)
 
     async def _add_imported_job(self, spec: JobSpec, queue: str) -> None:
@@ -205,6 +223,11 @@ class KazeApp(App[None]):
                 severity="warning",
                 timeout=10,
             )
+
+    async def _set_shutdown(self, *, enabled: bool) -> bool:
+        await self.call(self.scheduler.set_shutdown_when_done(enabled=enabled))
+        # The process sends the new state before its reply, so it is known here.
+        return self.scheduler.shutdown_when_done == enabled
 
     async def _leave(self, *, stop_jobs: bool) -> None:
         self._quitting = True
@@ -226,19 +249,38 @@ class KazeApp(App[None]):
                 self.exit(return_code=1, message=f"error: {error}")
                 return
             await self.scheduler.wait_closed()
-            # Progress is unknown until the events come again.
+            # Progress and the shutdown state are unknown until the events come again.
             self.live.clear()
-            if not self._quitting:
+            self.sub_title = ""
+            if self._shutdown_started:
+                # The process exits once it has started the shutdown: the connection is not lost.
+                self._shutdown_started = False
+            elif not self._quitting:
                 self.notify(
                     "Lost the connection to the process that runs jobs. Connecting again...",
                     severity="warning",
                 )
 
-    def _on_scheduler_event(self, event: SchedulerEvent) -> None:
+    def _on_scheduler_event(self, event: ControlEvent) -> None:
+        if isinstance(event, ShutdownChanged):
+            self._on_shutdown_changed(event.state)
+            return
+
         self.live.apply(event)
         # The screen stack is empty while the app shuts down, for example after a crash.
         if self.screen_stack:
             self.screen.post_message(SchedulerUpdate(event))
+
+    def _on_shutdown_changed(self, state: Shutdown) -> None:
+        self.sub_title = SHUTDOWN_SUBTITLE if state is Shutdown.ARMED else ""
+        if state is Shutdown.STARTED:
+            self._shutdown_started = True
+            self.notify(
+                f"All jobs are done. The computer shuts down in {power.SHUTDOWN_DELAY} seconds. "
+                f"`{power.cancel_command()}` cancels it.",
+                severity="warning",
+                timeout=power.SHUTDOWN_DELAY,
+            )
 
     # Navigation: every command is an action, used by the menu and the palette
     def _open(self, screen: Screen[None]) -> None:

@@ -15,9 +15,10 @@ from typing import ClassVar, override
 
 from kazesynth.adapters import Adapter, OptionValue, options_to_args
 from kazesynth.annexb import Codec
+from kazesynth.control import ControlEvent
 from kazesynth.model import EncoderSettings, JobSpec, State, TrackSpec
 from kazesynth.runner import MuxProgress, Progress
-from kazesynth.scheduler import JobChanged, SchedulerEvent, TaskChanged, TaskOutput
+from kazesynth.scheduler import JobChanged, TaskChanged, TaskOutput
 from kazesynth_worker.protocol import NodeInfo, OutputFormat
 
 TESTS_DIR = Path(__file__).parent
@@ -85,6 +86,8 @@ class PowerRecorder:
 
     def __init__(self) -> None:
         self.calls: list[str] = []
+        self.supported = True  # what can_shut_down returns
+        self.refuse = False  # shut_down raises OSError, as when the user may not shut the computer down
 
     def hold_awake(self) -> None:
         self.calls.append("hold")
@@ -92,8 +95,16 @@ class PowerRecorder:
     def release_awake(self) -> None:
         self.calls.append("release")
 
+    def can_shut_down(self) -> bool:
+        return self.supported
 
-class SchedulerRecorder(Recorder[SchedulerEvent]):
+    def shut_down(self) -> None:
+        if self.refuse:
+            raise OSError("not allowed")
+        self.calls.append("shutdown")
+
+
+class SchedulerRecorder(Recorder[ControlEvent]):
     """Collects the events of a scheduler, or of a client connected to one."""
 
     def job_states(self, job_id: int) -> list[State]:
@@ -172,6 +183,16 @@ def flat_y4m(lumas: Iterable[int]) -> bytes:
     for luma in lumas:
         data += b"FRAME\n" + bytes([luma]) * size + bytes([128]) * (size // 2)
     return bytes(data)
+
+
+def failing_spec(tmp_path: Path) -> JobSpec:
+    """A job that fails at once, without VapourSynth: its Python does not exist."""
+    return JobSpec(
+        name="broken",
+        script=tmp_path / "a.vpy",
+        python=tmp_path / "no-python.exe",
+        tracks=(TrackSpec(node=0, encoder=EncoderSettings("fake-video"), output=tmp_path / "v.bin"),),
+    )
 
 
 def slow_spec(vs_python: Path, out: Path, name: str = "slow") -> JobSpec:

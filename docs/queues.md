@@ -74,6 +74,24 @@ If you close the lid of a laptop or choose Sleep yourself, the computer still go
 You can turn this off with the `keep_awake` [setting](configuration/settings.md),
 or with the checkbox in the Settings screen of the TUI.
 
+### Shutdown when done
+
+Kazé can also shut the computer down when the jobs are done.
+This is a choice for the current batch, not a setting, so that a quick job on another day never turns your computer off by surprise.
+In the TUI, you turn it on or off with `/shutdown`, and the header shows "shuts down when done" while it is on.
+You can also choose **Keep running, then shut down** when you quit.
+From the command line, use `kaze run --shutdown`.
+
+The jobs are done when nothing is running and nothing more can start, so a paused queue counts as done.
+Kazé only shuts down if at least one job has run while the option was on,
+and never after you stop the jobs yourself, because it takes it that you are there.
+
+The shutdown starts after 60 seconds, and you can cancel it with `shutdown /a` on Windows or `shutdown -c` on Linux.
+On Linux, your user may need the right to shut the computer down;
+if the system refuses, Kazé writes the error to `daemon.log`.
+
+Kazé cannot shut down a Mac.
+
 ## When Kazé stops unexpectedly
 
 If the process that runs jobs ends while a job is running,

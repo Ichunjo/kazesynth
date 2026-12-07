@@ -11,6 +11,7 @@ import contextlib
 import hmac
 import os
 import secrets
+import subprocess
 import sys
 import time
 import traceback
@@ -25,8 +26,10 @@ from .control import (
     CONTROL_VERSION,
     HOST,
     LINE_LIMIT,
+    ControlEvent,
     ControlInfo,
     Message,
+    ShutdownChanged,
     decode,
     encode,
     event_to_dict,
@@ -36,7 +39,7 @@ from .control import (
 from .exception import AlreadyRunningError, ConfigError
 from .jobfile import spec_from_json
 from .lock import InstanceLock
-from .model import FrameRange, JobSpec, OnFailure, State
+from .model import FrameRange, JobSpec, OnFailure, Shutdown, State
 from .paths import Paths
 from .runner import MuxProgress, Progress
 from .scheduler import JobChanged, JobPaused, Scheduler, SchedulerEvent, TaskChanged, TaskOutput
@@ -62,6 +65,7 @@ class JobServer:
         adapters: Mapping[str, Adapter] = ADAPTERS,
         on_event: Callable[[SchedulerEvent], None] | None = None,
         poll_interval: float = 5.0,
+        shutdown_when_done: bool = False,
     ) -> None:
         self.scheduler = Scheduler(
             store,
@@ -84,6 +88,8 @@ class JobServer:
         self._replay: dict[int, dict[str, SchedulerEvent]] = {}
         # For each running job, the last events that describe it. A new client gets them first.
         self._awake = False  # True while this process keeps the computer awake
+        self._shutdown = Shutdown.ARMED if shutdown_when_done else Shutdown.OFF
+        self._shutdown_has_work = False  # True once a job has run while the shutdown is armed
 
     @property
     def client_count(self) -> int:
@@ -100,10 +106,11 @@ class JobServer:
         Run the scheduler until nothing can run, or until a client asks to stop.
 
         With ``grace``, an idle process also waits for its clients to leave, then ``grace`` more seconds.
+        When the shutdown is armed and a job has run, an idle process returns at once and shuts the computer down.
         """
 
         def keep_alive() -> bool:
-            if grace is None:
+            if grace is None or self._shutdown_due():
                 return False
             return self.client_count > 0 or time.monotonic() - self.last_seen < grace
 
@@ -117,6 +124,10 @@ class JobServer:
             with contextlib.suppress(asyncio.CancelledError):
                 await run
             self._set_awake(False)
+
+        # A stop request cancelled the task: the user is there, so the computer stays on.
+        if not run.cancelled() and self._shutdown_due():
+            self._start_shutdown()
 
     async def close(self) -> None:
         """Stop listening and disconnect every client."""
@@ -133,6 +144,11 @@ class JobServer:
         self._remember(event)
         if isinstance(event, JobChanged):
             self._set_awake(self._settings.keep_awake and self.scheduler.active_count > 0)
+            if event.state == State.RUNNING and self._shutdown is Shutdown.ARMED:
+                self._shutdown_has_work = True
+        self._broadcast(event)
+
+    def _broadcast(self, event: ControlEvent) -> None:
         if not self._clients:
             return
 
@@ -200,6 +216,8 @@ class JobServer:
         for events in self._replay.values():
             for event in events.values():
                 writer.write(encode({"event": event_to_dict(event)}))
+        if self._shutdown is Shutdown.ARMED:
+            writer.write(encode({"event": event_to_dict(ShutdownChanged(self._shutdown))}))
 
         return True
 
@@ -247,6 +265,8 @@ class JobServer:
                     concurrency=None if concurrency is None else int(concurrency),
                     on_failure=None if on_failure is None else OnFailure(on_failure),
                 )
+            case "set_shutdown_when_done":
+                self._arm_shutdown(enabled=bool(request["enabled"]))
             case "reload_settings":
                 self._settings = Settings.load(self._paths.settings_file)
                 scheduler.update_settings(self._settings)
@@ -262,6 +282,35 @@ class JobServer:
         return spec_from_json(str(request["spec"]), self._adapters)
 
     # Power
+    def _arm_shutdown(self, *, enabled: bool) -> None:
+        if enabled and not power.can_shut_down():
+            raise ValueError(power.SHUTDOWN_UNSUPPORTED)
+        self._shutdown_has_work = self.scheduler.active_count > 0
+        self._set_shutdown(Shutdown.ARMED if enabled else Shutdown.OFF)
+
+    def _set_shutdown(self, state: Shutdown) -> None:
+        self._shutdown = state
+        self._broadcast(ShutdownChanged(state))
+
+    def _shutdown_due(self) -> bool:
+        return self._shutdown is Shutdown.ARMED and self._shutdown_has_work
+
+    def _start_shutdown(self) -> None:
+        """Start the system countdown, and tell the clients. The process exits after this."""
+        try:
+            power.shut_down()
+        except (OSError, subprocess.CalledProcessError) as error:
+            print(f"All jobs are done, but the computer cannot shut down: {error}", file=sys.stderr)
+            self._set_shutdown(Shutdown.OFF)
+            return
+
+        print(
+            f"All jobs are done. The computer shuts down in {power.SHUTDOWN_DELAY} seconds. "
+            f"`{power.cancel_command()}` cancels it.",
+            file=sys.stderr,
+        )
+        self._set_shutdown(Shutdown.STARTED)
+
     def _set_awake(self, awake: bool) -> None:
         """Keep the computer awake, or let it sleep. Only a change calls the system."""
         if awake == self._awake:
@@ -285,11 +334,13 @@ async def serve_jobs(
     on_event: Callable[[SchedulerEvent], None] | None = None,
     poll_interval: float = 5.0,
     lock_wait: float = 0.0,
+    shutdown_when_done: bool = False,
 ) -> None:
     """
     Add ``jobs``, then run jobs until nothing can run, and serve control clients meanwhile.
 
     With ``grace`` (``kaze daemon``), an idle process also waits for its clients to leave, then ``grace`` more seconds.
+    With ``shutdown_when_done``, the computer shuts down once a job has run and nothing more can start.
     Raises AlreadyRunningError when another process holds the lock.
     """
     lock = InstanceLock(paths.lock_file)
@@ -312,6 +363,7 @@ async def serve_jobs(
                 adapters=adapters,
                 on_event=on_event,
                 poll_interval=poll_interval,
+                shutdown_when_done=shutdown_when_done,
             )
 
             info = await server.start(background=background)

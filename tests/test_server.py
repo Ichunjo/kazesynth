@@ -15,16 +15,16 @@ import pytest
 
 from kazesynth.client import RemoteScheduler
 from kazesynth.config import Settings
-from kazesynth.control import CONTROL_VERSION, HOST, LINE_LIMIT, decode, encode, read_info
+from kazesynth.control import CONTROL_VERSION, HOST, LINE_LIMIT, ShutdownChanged, decode, encode, read_info
 from kazesynth.exception import AlreadyRunningError, DaemonError
 from kazesynth.lock import InstanceLock
-from kazesynth.model import EncoderSettings, FrameRange, JobSpec, OnFailure, State, TrackSpec
+from kazesynth.model import FrameRange, OnFailure, Shutdown, State
 from kazesynth.paths import Paths
 from kazesynth.scheduler import CLOSED_REASON, JobChanged, JobPaused, QueueChanged, TaskChanged
 from kazesynth.server import serve_jobs
 from kazesynth.store import Store
 
-from .helpers import FAKES, PowerRecorder, SchedulerRecorder, slow_spec
+from .helpers import FAKES, PowerRecorder, SchedulerRecorder, failing_spec, slow_spec
 
 
 async def start_host(paths: Paths, worker: Path, *, grace: float | None = 60.0) -> asyncio.Task[None]:
@@ -59,16 +59,6 @@ async def connected(paths: Paths, recorder: SchedulerRecorder | None = None) -> 
     return client
 
 
-def _failing_spec(tmp_path: Path) -> JobSpec:
-    """A job that fails at once, without VapourSynth: its Python does not exist."""
-    return JobSpec(
-        name="broken",
-        script=tmp_path / "a.vpy",
-        python=tmp_path / "no-python.exe",
-        tracks=(TrackSpec(node=0, encoder=EncoderSettings("fake-video"), output=tmp_path / "v.bin"),),
-    )
-
-
 async def test_requests_and_events(host: Paths, tmp_path: Path) -> None:
     recorder = SchedulerRecorder()
     client = await connected(host, recorder)
@@ -76,7 +66,7 @@ async def test_requests_and_events(host: Paths, tmp_path: Path) -> None:
     assert info is not None
     assert info.background
 
-    job_id = await client.add_job(_failing_spec(tmp_path))
+    job_id = await client.add_job(failing_spec(tmp_path))
     await recorder.wait_until(lambda: State.FAILED in recorder.job_states(job_id))
     assert recorder.job_states(job_id) == [State.PENDING, State.RUNNING, State.FAILED]
     await recorder.wait_until(lambda: any(isinstance(e, QueueChanged) and e.queue.paused for e in recorder.events))
@@ -206,7 +196,7 @@ async def test_without_grace_an_idle_host_returns(paths: Paths, worker: Path) ->
 async def test_a_running_job_keeps_the_computer_awake(host: Paths, tmp_path: Path, fake_power: PowerRecorder) -> None:
     recorder = SchedulerRecorder()
     client = await connected(host, recorder)
-    job_id = await client.add_job(_failing_spec(tmp_path))
+    job_id = await client.add_job(failing_spec(tmp_path))
     await recorder.wait_until(lambda: State.FAILED in recorder.job_states(job_id))
     # The server calls the system before it sends the event, so the calls are done.
     assert fake_power.calls == ["hold", "release"]
@@ -218,13 +208,111 @@ async def test_keep_awake_can_be_turned_off(host: Paths, tmp_path: Path, fake_po
     recorder = SchedulerRecorder()
     client = await connected(host, recorder)
     await client.reload_settings()
-    job_id = await client.add_job(_failing_spec(tmp_path))
+    job_id = await client.add_job(failing_spec(tmp_path))
     await recorder.wait_until(lambda: State.FAILED in recorder.job_states(job_id))
     assert fake_power.calls == []
     await client.close()
 
 
+def shutdown_states(recorder: SchedulerRecorder) -> list[Shutdown]:
+    return [event.state for event in recorder.events if isinstance(event, ShutdownChanged)]
+
+
+async def test_shutdown_when_done(paths: Paths, worker: Path, tmp_path: Path, fake_power: PowerRecorder) -> None:
+    task = await start_host(paths, worker)
+    recorder = SchedulerRecorder()
+    client = await connected(paths, recorder)
+    await client.set_shutdown_when_done(enabled=True)
+    assert client.shutdown_when_done
+    await client.add_job(failing_spec(tmp_path))
+
+    # The host returns once the job is done, although a client is still connected.
+    async with asyncio.timeout(10):
+        await task
+    assert fake_power.calls == ["hold", "release", "shutdown"]
+    await client.wait_closed()
+    assert shutdown_states(recorder) == [Shutdown.ARMED, Shutdown.STARTED]
+    assert not client.shutdown_when_done
+
+
+async def test_shutdown_waits_for_a_job(paths: Paths, worker: Path, fake_power: PowerRecorder) -> None:
+    task = await start_host(paths, worker, grace=0.2)
+    client = await connected(paths)
+    await client.set_shutdown_when_done(enabled=True)
+    await client.close()
+    # Nothing ran while it was on, so the idle host exits as usual and the computer stays on.
+    async with asyncio.timeout(10):
+        await task
+    assert fake_power.calls == []
+
+
+async def test_shutdown_can_be_turned_off(
+    paths: Paths, worker: Path, tmp_path: Path, fake_power: PowerRecorder
+) -> None:
+    task = await start_host(paths, worker, grace=0.2)
+    recorder = SchedulerRecorder()
+    client = await connected(paths, recorder)
+    await client.set_shutdown_when_done(enabled=True)
+    await client.set_shutdown_when_done(enabled=False)
+    job_id = await client.add_job(failing_spec(tmp_path))
+    await recorder.wait_until(lambda: State.FAILED in recorder.job_states(job_id))
+    await client.close()
+    async with asyncio.timeout(10):
+        await task
+    assert fake_power.calls == ["hold", "release"]
+    assert shutdown_states(recorder) == [Shutdown.ARMED, Shutdown.OFF]
+
+
+async def test_refused_shutdown_turns_it_off(
+    paths: Paths, worker: Path, tmp_path: Path, fake_power: PowerRecorder
+) -> None:
+    fake_power.refuse = True
+    task = await start_host(paths, worker)
+    recorder = SchedulerRecorder()
+    client = await connected(paths, recorder)
+    await client.set_shutdown_when_done(enabled=True)
+    await client.add_job(failing_spec(tmp_path))
+    async with asyncio.timeout(10):
+        await task
+    await client.wait_closed()
+    assert shutdown_states(recorder) == [Shutdown.ARMED, Shutdown.OFF]
+
+
+async def test_shutdown_state_and_platforms(host: Paths, fake_power: PowerRecorder) -> None:
+    client = await connected(host)
+    await client.set_shutdown_when_done(enabled=True)
+
+    # A client that connects later learns that the shutdown is on.
+    late = SchedulerRecorder()
+    other = await connected(host, late)
+    await late.wait_until(lambda: other.shutdown_when_done)
+    await other.set_shutdown_when_done(enabled=False)
+    assert not other.shutdown_when_done
+
+    fake_power.supported = False
+    with pytest.raises(ValueError, match="Windows and Linux only"):
+        await client.set_shutdown_when_done(enabled=True)
+    assert not client.shutdown_when_done
+    await client.close()
+    await other.close()
+
+
 # With VapourSynth
+
+
+async def test_stop_does_not_shut_down(
+    vs_python: Path, paths: Paths, worker: Path, tmp_path: Path, fake_power: PowerRecorder
+) -> None:
+    task = await start_host(paths, worker)
+    recorder = SchedulerRecorder()
+    client = await connected(paths, recorder)
+    job_id = await client.add_job(slow_spec(vs_python, tmp_path / "out"))
+    await recorder.wait_until(lambda: recorder.has_progress(job_id))
+    await client.set_shutdown_when_done(enabled=True)
+    await client.stop()
+    async with asyncio.timeout(10):
+        await task
+    assert "shutdown" not in fake_power.calls
 
 
 async def test_reload_settings_changes_keep_awake(

@@ -19,6 +19,7 @@ COMMANDS: tuple[AppCommand, ...] = (
     AppCommand("queues", "Queues: pause, concurrency, failure behavior", "show_queues"),
     AppCommand("presets", "Encoder presets", "show_presets"),
     AppCommand("settings", "Settings", "show_settings"),
+    AppCommand("shutdown", "Shut down the computer when all jobs are done (on/off)", "toggle_shutdown"),
     AppCommand("quit", "Quit Kazé", "quit"),
 )
 

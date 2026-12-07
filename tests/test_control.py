@@ -8,7 +8,9 @@ import pytest
 
 from kazesynth.adapters import EncoderProgress
 from kazesynth.control import (
+    ControlEvent,
     ControlInfo,
+    ShutdownChanged,
     decode,
     encode,
     event_from_dict,
@@ -17,11 +19,11 @@ from kazesynth.control import (
     remove_info,
     write_info,
 )
-from kazesynth.model import OnFailure, QueueRecord, State
+from kazesynth.model import OnFailure, QueueRecord, Shutdown, State
 from kazesynth.runner import LogLine, MuxProgress, Progress
-from kazesynth.scheduler import JobChanged, JobPaused, QueueChanged, SchedulerEvent, TaskChanged, TaskOutput
+from kazesynth.scheduler import JobChanged, JobPaused, QueueChanged, TaskChanged, TaskOutput
 
-EVENTS: list[SchedulerEvent] = [
+EVENTS: list[ControlEvent] = [
     JobChanged(1, State.RUNNING),
     JobChanged(2, State.FAILED, "line 1\nline 2 ✓"),
     TaskChanged(1, 0, State.DONE),
@@ -42,11 +44,13 @@ EVENTS: list[SchedulerEvent] = [
     QueueChanged(QueueRecord("night", 2, OnFailure.CONTINUE, paused=True)),
     JobPaused(4, paused=True),
     JobPaused(4, paused=False),
+    ShutdownChanged(Shutdown.ARMED),
+    ShutdownChanged(Shutdown.STARTED),
 ]
 
 
 @pytest.mark.parametrize("event", EVENTS, ids=lambda event: type(event).__name__)
-def test_events_survive_the_wire(event: SchedulerEvent) -> None:
+def test_events_survive_the_wire(event: ControlEvent) -> None:
     line = encode({"event": event_to_dict(event)})
     assert line.endswith(b"\n")
     assert line.count(b"\n") == 1, "one message per line, even with new lines in the text"

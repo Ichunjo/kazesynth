@@ -33,13 +33,16 @@ def isolated_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.
 @pytest.fixture(autouse=True)
 def fake_power(monkeypatch: pytest.MonkeyPatch) -> PowerRecorder:
     """
-    Record the calls to the system, so no test keeps the real computer awake.
+    Record the calls to the system, so no test keeps the real computer awake or shuts it down.
 
-    It only works in the test process, not in the Kazé processes that ``test_robustness.py`` starts.
+    It only works in the test process, not in the Kazé processes that ``test_robustness.py`` starts:
+    those tests must never turn the shutdown on.
     """
     recorder = PowerRecorder()
     monkeypatch.setattr(power, "hold_awake", recorder.hold_awake)
     monkeypatch.setattr(power, "release_awake", recorder.release_awake)
+    monkeypatch.setattr(power, "can_shut_down", recorder.can_shut_down)
+    monkeypatch.setattr(power, "shut_down", recorder.shut_down)
     return recorder
 
 

@@ -35,6 +35,16 @@ class OnFailure(StrEnum):
     CONTINUE = "continue"
 
 
+class Shutdown(StrEnum):
+    """Whether the process that runs jobs shuts the computer down when they are done."""
+
+    OFF = "off"
+    ARMED = "armed"
+    """It shuts the computer down once a job has run and nothing more can start."""
+    STARTED = "started"
+    """The shutdown countdown has started. The process exits."""
+
+
 class EncoderSettings(NamedTuple):
     """One encoder configuration. A preset is a named ``EncoderSettings``."""
 

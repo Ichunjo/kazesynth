@@ -16,6 +16,8 @@ from kazesynth.model import EncoderSettings, FrameRange, JobSpec, OnFailure, Sta
 from kazesynth.paths import default_paths
 from kazesynth.store import Store
 
+from .helpers import PowerRecorder
+
 
 def test_export(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     spec = JobSpec(
@@ -309,3 +311,26 @@ def test_batch_without_a_project(
     monkeypatch.chdir(tmp_path)
     assert main(["batch", "show"]) == 1
     assert "there is no kaze.toml or pyproject.toml with [tool.kaze]" in capsys.readouterr().err
+
+
+def test_run_shuts_down_when_done(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], fake_power: PowerRecorder
+) -> None:
+    # The job fails at once, without VapourSynth: its Python does not exist. A failed job also counts as done.
+    (tmp_path / "movie.toml").write_text(
+        'script = "movie.py"\npython = "no-python.exe"\n[[track]]\nnode = 0\ntool = "flac"\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["run", "--shutdown", "movie.toml"]) == 0
+    assert fake_power.calls[-1] == "shutdown"
+    assert "The computer shuts down in 60 seconds" in capsys.readouterr().err
+
+
+def test_run_shutdown_needs_a_job_and_a_platform(capsys: pytest.CaptureFixture[str], fake_power: PowerRecorder) -> None:
+    assert main(["run", "--shutdown"]) == 0, "nothing queued, nothing to do"
+    assert "shutdown" not in fake_power.calls
+
+    fake_power.supported = False
+    assert main(["run", "--shutdown"]) == 1
+    assert "Windows and Linux only" in capsys.readouterr().err

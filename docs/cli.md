@@ -57,6 +57,7 @@ For a template, you add the jobs with `kaze batch`, then start `kaze run`.
 kaze run                  # run the jobs already queued
 kaze run ep01.toml        # add a job, then run the queue
 kaze run --background     # run in a background process
+kaze run --shutdown       # shut the computer down when the jobs are done
 ```
 
 A plain `kaze run` works in your terminal and shows the progress there.
@@ -64,6 +65,11 @@ A plain `kaze run` works in your terminal and shows the progress there.
 With `--background`, the jobs run in a background process instead,
 which keeps going after you close the terminal and exits by itself when nothing is left to run.
 If a Kazé process is already running jobs, `--background` simply adds the jobs to it.
+
+With `--shutdown`, the computer shuts down once the jobs are done.
+It works with or without `--background`, and also when the TUI started the process that runs the jobs:
+`kaze run --background --shutdown` turns the option on in that process.
+[Overnight encodes](queues.md#overnight-encodes) explains when the shutdown happens and how to cancel it.
 
 ### `kaze jobs`
 

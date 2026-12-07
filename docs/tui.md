@@ -21,16 +21,17 @@ and uses its presets and job templates.
 The main menu shows a short summary of your jobs, such as "2 running · 1 pending", and the list of commands.
 You can run a command from that list with ++enter++, or press `/` anywhere to open the command palette and type its name.
 
-| Command     | What it does                                 |
-| ----------- | -------------------------------------------- |
-| `/jobs`     | Jobs and their progress                      |
-| `/new`      | New job from a script                        |
-| `/import`   | Add a job file (TOML)                        |
-| `/batch`    | Add jobs from a project job template         |
-| `/queues`   | Pause, concurrency and failure behavior      |
-| `/presets`  | Encoder presets                              |
-| `/settings` | Settings                                     |
-| `/quit`     | Quit Kazé                                    |
+| Command     | What it does                                  |
+| ----------- | --------------------------------------------- |
+| `/jobs`     | Jobs and their progress                       |
+| `/new`      | New job from a script                         |
+| `/import`   | Add a job file (TOML)                         |
+| `/batch`    | Add jobs from a project job template          |
+| `/queues`   | Pause, concurrency and failure behavior       |
+| `/presets`  | Encoder presets                               |
+| `/settings` | Settings                                      |
+| `/shutdown` | Shut down the computer when all jobs are done |
+| `/quit`     | Quit Kazé                                     |
 
 ++escape++ takes you back from any screen.
 The footer at the bottom shows the keys that make sense right now.
@@ -222,6 +223,10 @@ Kazé asks what to do with them:
 - **Keep running in background** closes the TUI and leaves the jobs running.
     You can open the TUI again later,
     or follow them with `kaze jobs`.
+
+- **Keep running, then shut down** does the same,
+    and shuts the computer down once the jobs are done, as `/shutdown` does.
+    [Overnight encodes](queues.md#overnight-encodes) explains when this happens and how to cancel it.
 
 - **Stop jobs and quit** stops the background process.
     Its running jobs are cancelled,

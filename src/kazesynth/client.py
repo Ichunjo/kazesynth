@@ -16,8 +16,10 @@ from .control import (
     CONTROL_VERSION,
     HOST,
     LINE_LIMIT,
+    ControlEvent,
     ControlInfo,
     Message,
+    ShutdownChanged,
     decode,
     encode,
     event_from_dict,
@@ -25,9 +27,9 @@ from .control import (
 )
 from .exception import DaemonError
 from .jobfile import spec_to_json
-from .model import FrameRange, JobSpec, OnFailure, State
+from .model import FrameRange, JobSpec, OnFailure, Shutdown, State
 from .paths import Paths
-from .scheduler import JobChanged, JobPaused, SchedulerEvent
+from .scheduler import JobChanged, JobPaused
 
 CONNECT_TIMEOUT: Final = 5.0
 START_TIMEOUT: Final = 15.0
@@ -96,7 +98,7 @@ class RemoteScheduler:
         self,
         paths: Paths,
         *,
-        on_event: Callable[[SchedulerEvent], None] | None = None,
+        on_event: Callable[[ControlEvent], None] | None = None,
         start_daemon: DaemonStarter = start_daemon,
     ) -> None:
         self._paths = paths
@@ -109,6 +111,7 @@ class RemoteScheduler:
         self._next_id = 0
         self._active: set[int] = set()
         self._paused: set[int] = set()
+        self._shutdown = Shutdown.OFF
 
     async def __aenter__(self) -> Self:
         return self
@@ -124,6 +127,11 @@ class RemoteScheduler:
     @property
     def active_count(self) -> int:
         return len(self._active)
+
+    @property
+    def shutdown_when_done(self) -> bool:
+        """True when the process shuts the computer down once its jobs are done."""
+        return self._shutdown is Shutdown.ARMED
 
     def is_active(self, job_id: int) -> bool:
         return job_id in self._active
@@ -215,6 +223,10 @@ class RemoteScheduler:
     ) -> None:
         await self._request("update_queue", name=name, concurrency=concurrency, on_failure=on_failure)
 
+    async def set_shutdown_when_done(self, *, enabled: bool) -> None:
+        """Make the process shut the computer down once its jobs are done, or not."""
+        await self._request("set_shutdown_when_done", enabled=enabled)
+
     async def reload_settings(self) -> None:
         """Make the process read ``settings.toml`` again."""
         await self._request("reload_settings")
@@ -273,6 +285,7 @@ class RemoteScheduler:
             self._writer = None
             self._active.clear()
             self._paused.clear()
+            self._shutdown = Shutdown.OFF
             for future in self._pending.values():
                 if not future.done():
                     future.set_exception(DaemonError(LOST))
@@ -287,7 +300,7 @@ class RemoteScheduler:
         else:
             future.set_result(message.get("value"))
 
-    def _apply(self, event: SchedulerEvent) -> None:
+    def _apply(self, event: ControlEvent) -> None:
         match event:
             case JobChanged(job_id=job_id, state=State.RUNNING):
                 self._active.add(job_id)
@@ -298,6 +311,8 @@ class RemoteScheduler:
                 self._paused.add(job_id)
             case JobPaused(job_id=job_id):
                 self._paused.discard(job_id)
+            case ShutdownChanged(state=state):
+                self._shutdown = state
             case _:
                 pass
 

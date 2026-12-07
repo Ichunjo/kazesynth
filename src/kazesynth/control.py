@@ -11,6 +11,7 @@ Messages are JSON objects, one per line:
 - Request: ``{"id": 7, "op": "cancel_job", "job_id": 3}``.
   The reply is ``{"reply": 7, "value": ...}`` or ``{"reply": 7, "error": "message"}``.
 - Event, pushed to every client: ``{"event": {...}}``.
+  Most events come from the scheduler. ``ShutdownChanged`` comes from the process itself.
 
 Fields are trusted after the hello, which checks ``CONTROL_VERSION``.
 """
@@ -22,19 +23,29 @@ from pathlib import Path
 from typing import Any, Final, NamedTuple, assert_never, cast
 
 from .adapters import EncoderProgress
-from .model import OnFailure, QueueRecord, State
+from .model import OnFailure, QueueRecord, Shutdown, State
 from .runner import LogLine, MuxProgress, Progress, RunEvent
 from .scheduler import JobChanged, JobPaused, QueueChanged, SchedulerEvent, TaskChanged, TaskOutput
 
 type Message = dict[str, Any]
 
-CONTROL_VERSION: Final = 2
+CONTROL_VERSION: Final = 3
 """Bump when a message or an event changes shape."""
 
 HOST: Final = "127.0.0.1"
 
 LINE_LIMIT: Final = 8 << 20
 """Longest message line. A log line from the runner can be up to 4 MiB, and JSON escapes make it longer."""
+
+
+class ShutdownChanged(NamedTuple):
+    """The process that runs jobs will, or will not, shut the computer down when they are done."""
+
+    state: Shutdown
+
+
+type ControlEvent = SchedulerEvent | ShutdownChanged
+"""What a client receives as an event."""
 
 
 class ControlInfo(NamedTuple):
@@ -102,7 +113,7 @@ def decode(line: bytes) -> Message:
 
 
 # Events
-def event_to_dict(event: SchedulerEvent) -> Message:
+def event_to_dict(event: ControlEvent) -> Message:
     match event:
         case JobChanged():
             return {"type": "job", "job_id": event.job_id, "state": event.state, "reason": event.reason}
@@ -120,11 +131,13 @@ def event_to_dict(event: SchedulerEvent) -> Message:
             return {"type": "queue", "queue": queue._asdict()}
         case JobPaused():
             return {"type": "paused", "job_id": event.job_id, "paused": event.paused}
+        case ShutdownChanged():
+            return {"type": "shutdown", "state": event.state}
         case _:
             assert_never(event)
 
 
-def event_from_dict(data: Message) -> SchedulerEvent:
+def event_from_dict(data: Message) -> ControlEvent:
     """Raises ValueError (or KeyError) for an unknown or broken event."""
     match data["type"]:
         case "job":
@@ -145,6 +158,8 @@ def event_from_dict(data: Message) -> SchedulerEvent:
             )
         case "paused":
             return JobPaused(int(data["job_id"]), bool(data["paused"]))
+        case "shutdown":
+            return ShutdownChanged(Shutdown(data["state"]))
         case other:
             raise ValueError(f"unknown event type {other!r}")
 
