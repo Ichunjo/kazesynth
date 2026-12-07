@@ -480,12 +480,17 @@ class NewJobScreen(KazeScreen):
     @textual.work(exclusive=True, group="probe")
     async def _probe(self, python: Path) -> None:
         assert self._script is not None
+
         status = self.query_one("#nodes-status", Static)
         loading = self.query_one("#probing", LoadingIndicator)
         self.query_one("#nodes", DataTable).clear()
+        self.query_one("#nodes", DataTable).display = False
         self.query_one("#node-details", Static).display = False
+        self.query_one("#nodes-next", Button).display = False
         loading.display = True
+
         status.update(Text(f"Loading {self._script.name} with {python}… (opening a source can take a while)"))
+
         try:
             outputs, _logs = await probe(python, self.kaze.worker, self._script, self._args)
         except WorkerError as error:
@@ -500,20 +505,29 @@ class NewJobScreen(KazeScreen):
 
     def _show_outputs(self, outputs: dict[int, NodeInfo]) -> None:
         assert self._script is not None
+
         self._outputs = outputs
         self._default_choices()
+
         status = Text(f"{len(outputs)} output(s) in {self._script.name}")
         blocked = [str(index) for index in sorted(outputs) if node_problem(outputs[index])]
         if blocked:
             word = "output" if len(blocked) == 1 else "outputs"
             status.append(
-                f" · {len(blocked)} cannot be encoded ({word} {', '.join(blocked)})", theme_color(self.app, "$error")
+                f" · {len(blocked)} cannot be encoded ({word} {', '.join(blocked)})",
+                theme_color(self.app, "$error"),
             )
+
         self.query_one("#nodes-status", Static).update(status)
         table = self.query_one("#nodes", DataTable)
         table.clear()
+        table.display = True
+
+        self.query_one("#nodes-next", Button).display = True
+
         for index in sorted(outputs):
             table.add_row(*self._node_cells(index), key=str(index))
+
         self.refresh_bindings()
         table.focus()
         self._show_node_details()
