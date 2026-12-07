@@ -8,6 +8,10 @@
   height: auto;
   max-height: 12;
 }
+#extras-empty {
+  color: $text-muted;
+  padding: 0 1;
+}
 #node-details {
   height: auto;
   padding: 0 1;

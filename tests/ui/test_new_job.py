@@ -224,9 +224,15 @@ async def test_new_job_adds_changes_and_removes_extra_mux_files(paths: Paths, tm
         screen._submit_nodes()
         await wait_for(pilot, lambda: screen._step == "step-output")
         extras = screen.query_one("#extras", DataTable)
+        empty = screen.query_one("#extras-empty", Static)
+        assert empty.display, "an empty table says so"
 
-        async def open_dialog(key: str) -> ExtraInputDialog:
-            await pilot.press(key)
+        async def open_dialog(key: str | None) -> ExtraInputDialog:
+            """Open the dialog with a key, or with the "Add file…" button when ``key`` is None."""
+            if key is None:
+                screen.query_one("#add-extra", Button).press()
+            else:
+                await pilot.press(key)
             await wait_for(pilot, lambda: isinstance(app.screen, ExtraInputDialog))
             dialog = app.screen
             assert isinstance(dialog, ExtraInputDialog)
@@ -254,9 +260,10 @@ async def test_new_job_adds_changes_and_removes_extra_mux_files(paths: Paths, tm
         assert screen._extras == [ExtraInput(subs.resolve(), 0, meta, ("--sub-charset", "0:UTF-8"))]
         cells = [str(cell) for cell in extras.get_row_at(0)]
         assert cells == ["subs eng.ass", "0", "eng", "Full subtitles", "default", "--sub-charset 0:UTF-8"]
+        assert not empty.display
 
-        # A missing file keeps the dialog open.
-        dialog = await open_dialog("a")
+        # The button adds a file too. A missing file keeps the dialog open.
+        dialog = await open_dialog(None)
         dialog.query_one("#path", Input).value = str(tmp_path / "missing.ass")
         await pilot.press("enter")
         await pilot.pause()

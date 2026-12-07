@@ -174,6 +174,8 @@ class NewJobScreen(KazeScreen):
                 yield Input(id="mux-args")
                 yield Label("Other files to mux as they are:")
                 yield DataTable(id="extras", cursor_type="row", zebra_stripes=True)
+                yield Static("No files", id="extras-empty")
+                yield Button("Add file…", id="add-extra")
                 yield Label("Queue")
                 yield Select([(name, name) for name in queues], value=queue, allow_blank=False, id="queue")
                 with Horizontal(classes="dialog-buttons"):
@@ -225,6 +227,8 @@ class NewJobScreen(KazeScreen):
                 self._choose_highlighted_python()
             case "nodes-next":
                 self._submit_nodes()
+            case "add-extra":
+                self.action_add_extra()
             case "add":
                 self._add_job()
             case "save-file":
@@ -675,6 +679,7 @@ class NewJobScreen(KazeScreen):
 
         if self._extras:
             table.move_cursor(row=min(row, len(self._extras) - 1))
+        self.query_one("#extras-empty", Static).display = not self._extras
         self.refresh_bindings()
 
     def _edit_extra(self, index: int) -> None:

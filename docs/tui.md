@@ -119,7 +119,8 @@ The same keys as in the job list work here: `p`, `c`, `r`, `R` and `P`.
 
     The job name, the output folder, and the mux.
     The mux settings are the name of the MKV file, whether to keep the encoded tracks, a chapter file, attachments,
-    other mkvmerge options, and other files to mux as they are, such as subtitles (`a` adds one).
+    other mkvmerge options, and other files to mux as they are, such as subtitles.
+    You can add one with the **Add file…** button, or with `a` when the focus is not in a text field.
     Then you pick the queue.
 
 **Add job** puts the job in the queue.
