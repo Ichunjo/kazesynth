@@ -75,7 +75,6 @@ def find_candidates(script: Path, environ: dict[str, str] | None = None) -> list
 
 
 async def validate(python: Path, worker: Path) -> EnvironmentInfo:
-    """Check that ``python`` can run the worker and import VapourSynth."""
     try:
         async with asyncio.timeout(VALIDATE_TIMEOUT):
             output = await run_worker(python, worker, "env")

@@ -1,6 +1,5 @@
 """
 Job files (TOML) and their JSON form in the store.
-``TEMPLATE`` shows every field.
 Presets are copied into the job when it is loaded, so editing a preset later does not change queued jobs.
 """
 

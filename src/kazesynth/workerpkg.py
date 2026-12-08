@@ -1,9 +1,4 @@
-"""
-Builds the worker zipapp that runs in the user's Python environment.
-
-The zipapp holds only ``kazesynth_worker``.
-The worker must not see Kazé's site-packages, so they are never put on the user's ``sys.path``.
-"""
+"""Builds the worker zipapp that runs in the user's Python environment"""
 
 import hashlib
 import os

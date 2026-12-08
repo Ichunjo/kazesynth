@@ -91,7 +91,6 @@ async def encode(
 
 
 def _encoder_options(items: list[str] | None) -> dict[str, OptionValue]:
-    """Parse `--opt key=value` items. A bare `key` is a flag."""
     result: dict[str, OptionValue] = {}
     for item in items or ():
         key, sep, value = item.partition("=")

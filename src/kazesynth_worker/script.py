@@ -42,7 +42,6 @@ def load(path: Path, args: dict[str, str]) -> tuple[dict[int, Output], dict[str,
 
 
 def describe(index: int, output: Output, zones: list[Zone]) -> NodeInfo:
-    """Describe one output node as plain JSON data."""
     if isinstance(output, vs.AudioNode):
         return AudioNodeInfo(
             index=index,

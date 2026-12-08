@@ -1,36 +1,4 @@
-"""
-Settings and presets, stored as TOML files the user can edit.
-
-``settings.toml``::
-
-    theme = "catppuccin-frappe"                     # TUI theme, a Textual built-in name
-    default_python = "C:/VapourSynth/python.exe"   # used when no venv is found
-    on_failure = "stop"                             # default for new queues: stop | continue
-    max_parallel_jobs = 0                           # limit over all queues, 0 = no limit
-
-    [tools]                                         # binaries, when they are not in PATH
-    x265 = "D:/tools/x265.exe"
-
-A preset (``presets/<name>.toml``) has the encoder keys of a job file track.
-
-A ``binary`` with a folder part is a path, and a relative path starts at the folder of its file.
-A bare name, like ``x265``, is found in PATH.
-
-A project can have its own presets, in ``kaze.toml`` or in ``[tool.kaze]`` of ``pyproject.toml``::
-
-    [presets.x265-show]                             # [tool.kaze.presets.x265-show] in pyproject.toml
-    tool = "x265"
-    options = { crf = 15 }
-
-    [presets.x265-slow]                             # builds on the global preset x265-slow
-    preset = "x265-slow"
-    options = { crf = 20 }                          # replaces only crf
-
-It can also have job templates: job files with ``{name}`` placeholders (see ``jobtemplate.py``)::
-
-    [jobs.show]                                     # [tool.kaze.jobs.show] in pyproject.toml
-    script = "{ep}.py"
-"""
+"""Settings and presets, stored as TOML files the user can edit."""
 
 import math
 import os
@@ -130,7 +98,6 @@ class Table:
             raise ConfigError(f"{self.where}: unknown key(s) {', '.join(unknown)}")
 
     def to_encoder_settings(self, base_dir: Path) -> EncoderSettings:
-        """``base_dir`` is the folder of the file. A relative ``binary`` path starts there."""
         binary = self.string_or_none("binary")
         return EncoderSettings(
             tool=self.string("tool"),
@@ -285,7 +252,6 @@ class Settings(NamedTuple):
 
 
 def load_presets(directory: Path) -> dict[str, EncoderSettings]:
-    """Load every ``*.toml`` file in ``directory``. The file name is the preset name."""
     presets: dict[str, EncoderSettings] = {}
     if not directory.is_dir():
         return presets
@@ -479,7 +445,6 @@ def dump_toml(data: dict[str, TomlValue]) -> str:
 
 
 def may_have_comments(path: Path) -> bool:
-    """True if saving over ``path`` could lose comments the user wrote."""
     return path.is_file() and b"#" in path.read_bytes()
 
 

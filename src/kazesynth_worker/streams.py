@@ -73,7 +73,6 @@ def start_command_reader(running: threading.Event, *, exit_on_eof: bool) -> None
 
 
 def _stdin_lines() -> Iterator[bytes]:
-    """Yield the lines of stdin until it closes."""
     if sys.platform == "win32":
         # On Windows, a read that waits on a pipe locks the pipe.
         # Other calls on the same pipe then wait too, for example the C runtime's fstat(), which peeks at a pipe.

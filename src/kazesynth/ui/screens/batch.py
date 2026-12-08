@@ -1,7 +1,4 @@
-"""
-The ``/batch`` screen: add the jobs of a job template of the project.
-It shows the jobs before they are added, so the user can skip a wrong one, like a script found by mistake.
-"""
+"""The ``/batch`` screen"""
 
 from typing import ClassVar, override
 
@@ -82,7 +79,6 @@ class BatchScreen(KazeScreen):
         self._show_jobs()
 
     def _show_jobs(self) -> None:
-        """Expand the template again, and select every job."""
         error = self.query_one("#batch-error", Static)
         jobs = self.query_one("#batch-jobs", SelectionList)
         try:

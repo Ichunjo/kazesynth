@@ -1,20 +1,3 @@
-"""
-Runs queued jobs.
-
-- A job runs audio encodes first, then video, then the mux.
-- Each queue runs up to ``concurrency`` jobs.
-  ``Settings.max_parallel_jobs`` limits the total.
-- A failed job follows ``on_failure``.
-  A cancelled job never stops its queue.
-- Stopping the scheduler cancels the running jobs.
-  A retry skips done tasks whose output exists.
-  A continue also keeps the partial output of a stopped video encode and encodes only the rest.
-- A patch encodes frame ranges of a finished video again, splices them in, and runs the mux again.
-
-Progress goes through ``on_event``.
-The store keeps only states.
-"""
-
 import asyncio
 import contextlib
 import shutil
@@ -92,7 +75,6 @@ class PlannedTask(NamedTuple):
 
 
 def plan_tasks(spec: JobSpec, adapters: Mapping[str, Adapter]) -> list[PlannedTask]:
-    """Return the tasks of a job in the order they run."""
     audio: list[PlannedTask] = []
     video: list[PlannedTask] = []
     for index, track in enumerate(spec.tracks):
@@ -570,7 +552,6 @@ class Scheduler:
         base: EncodeSpec,
         ranges: tuple[FrameRange, ...],
     ) -> tuple[State, str | None]:
-        """Encode the pieces that cover ``ranges`` one after the other, then splice them into the output."""
         pieces = await asyncio.to_thread(patching.prepare, track.output, codec, ranges, node["num_frames"])
         total = sum(piece.frames for piece in pieces)
         log.write(

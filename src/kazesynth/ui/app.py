@@ -115,7 +115,6 @@ class KazeApp(App[None]):
             self.notify(str(error), severity="error", timeout=10)
 
     async def apply_settings(self, settings: Settings) -> None:
-        """Use saved settings here, and make the process that runs jobs read them too."""
         self.settings = settings
         if settings.theme is not None and settings.theme in self.available_themes:
             self.theme = settings.theme

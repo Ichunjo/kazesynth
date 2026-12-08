@@ -698,7 +698,6 @@ class NewJobScreen(KazeScreen):
         return entries
 
     def _fill_extras(self, row: int) -> None:
-        """Show ``self._extras`` and put the cursor on ``row``."""
         table = self.query_one("#extras", DataTable)
         table.clear()
 

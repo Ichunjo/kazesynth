@@ -89,7 +89,6 @@ class LocalScheduler:
 
 
 def script_args(items: list[str] | None) -> dict[str, str]:
-    """Parse `--arg key=value` items."""
     result: dict[str, str] = {}
     for item in items or ():
         key, sep, value = item.partition("=")
@@ -138,7 +137,6 @@ def load_template_jobs(context: Context, name: str, values: Sequence[str], queue
 
 
 async def queue_jobs(context: Context, jobs: Sequence[LoadedJob]) -> None:
-    """Add jobs to their queues, and print one line for each."""
     async with context.job_control() as control:
         for job in jobs:
             job_id = await control.add_job(job.spec, job.queue)

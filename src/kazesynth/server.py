@@ -1,9 +1,7 @@
 """
 The process that runs jobs, and the control server that lets clients talk to it.
-
-Only the process that holds the instance lock runs jobs: ``kaze daemon`` or ``kaze run``.
-Clients send it the requests that touch running jobs.
-They read job lists from the store.
+Only the instance-lock holder runs jobs (``kaze daemon`` or ``kaze run``).
+Clients read job lists from the store.
 """
 
 import asyncio
@@ -55,8 +53,6 @@ logger: Final = logging.getLogger(__name__)
 
 
 class JobServer:
-    """Runs the scheduler and serves control clients."""
-
     def __init__(
         self,
         store: Store,
@@ -140,7 +136,6 @@ class JobServer:
             self._start_shutdown()
 
     async def close(self) -> None:
-        """Stop listening and disconnect every client."""
         if self._server is not None:
             self._server.close()
         for writer in list(self._clients):
@@ -212,7 +207,6 @@ class JobServer:
             writer.close()
 
     def _accept(self, hello: Message, writer: asyncio.StreamWriter) -> bool:
-        """Check the hello. Write the hello reply and the state of the running jobs."""
         token = str(hello.get("token", "")).encode("utf-8")
         if hello.get("op") != "hello" or not hmac.compare_digest(token, self._token.encode("utf-8")):
             writer.write(encode({"error": "Wrong token. Restart the TUI or the command."}))
@@ -298,7 +292,6 @@ class JobServer:
             self._check_settings()
 
     def _check_settings(self) -> None:
-        """Reload ``settings.toml`` if it changed since the last load, for example after an edit by hand."""
         if _file_key(self._paths.settings_file) == self._settings_key:
             return
         try:
@@ -347,7 +340,6 @@ class JobServer:
         self._set_shutdown(Shutdown.STARTED)
 
     def _set_awake(self, awake: bool) -> None:
-        """Keep the computer awake, or let it sleep. Only a change calls the system."""
         if awake == self._awake:
             return
         self._awake = awake

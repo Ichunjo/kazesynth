@@ -1,8 +1,6 @@
 """
 Runs one task: an encode (worker piped into an encoder) or a mux (mkvmerge).
-
-For an encode, the supervisor creates the pipe and gives one end to each child,
-so frame data never passes through this process.
+The supervisor creates the pipe between the two children, so frame data never passes through this process.
 """
 
 import asyncio
@@ -45,7 +43,6 @@ class Progress(NamedTuple):
 
     @property
     def eta(self) -> str | None:
-        """The time left at the current speed, as ``h:mm:ss``."""
         left = max(self.total - self.frame, 0)
         if left and self.fps <= 0:
             return None
@@ -151,7 +148,6 @@ class ActiveTime:
         return max(now - self._started - paused, 0.0)
 
     def _paused_since_start(self, now: float) -> float:
-        """The current pause, counted from ``start`` if it began before."""
         if self._paused_at is None or self._started is None:
             return 0.0
         return now - max(self._paused_at, self._started)
@@ -233,7 +229,6 @@ class EncodeRun:
         return self._result(worker_exit, encoder_exit, time.monotonic() - started)
 
     async def _start_processes(self) -> tuple[asyncio.subprocess.Process, asyncio.subprocess.Process]:
-        """Start the worker and the encoder, joined by a pipe. Return both."""
         read_fd, write_fd = os.pipe()
 
         try:

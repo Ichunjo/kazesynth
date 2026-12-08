@@ -4,7 +4,6 @@ import vapoursynth as vs
 
 
 def check_clip(clip: vs.VideoNode) -> str | None:
-    """Return why the clip cannot be written as Y4M, or None if it can."""
     fmt = clip.format
     if fmt.id == vs.PresetVideoFormat.NONE or 0 in [clip.width, clip.height]:
         return "variable format or size"

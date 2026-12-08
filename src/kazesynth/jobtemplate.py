@@ -47,7 +47,6 @@ def parse_values(text: str) -> list[str]:
 
 
 def parse_assignments(items: Sequence[str]) -> dict[str, list[str]]:
-    """Read ``key=values`` items, like ``ep=01..12``."""
     result: dict[str, list[str]] = {}
     for item in items:
         key, sep, text = item.partition("=")
@@ -62,12 +61,10 @@ def parse_assignments(items: Sequence[str]) -> dict[str, list[str]]:
 
 
 def placeholders(template: Table) -> set[str]:
-    """The placeholder names that the template uses."""
     return set(_names(_data(template)))
 
 
 def template_queue(template: Table) -> str | None:
-    """The queue that the template sets for its jobs, if any."""
     return template.string_or_none("queue")
 
 
@@ -147,8 +144,6 @@ def expand(
 
 
 def _rows(template: Table, assignments: Mapping[str, Sequence[str]]) -> list[dict[str, str]]:
-    """Turn ``key=values`` into one dict of values for each job."""
-
     used = placeholders(template)
     unused = sorted(set(assignments) - used)
     if unused:
@@ -174,7 +169,6 @@ def _data(template: Table) -> dict[str, object]:
 
 
 def _names(value: object) -> Iterator[str]:
-    """The placeholder names in the strings of a TOML value."""
     match value:
         case str():
             for match in _PLACEHOLDER.finditer(value):
@@ -189,7 +183,6 @@ def _names(value: object) -> Iterator[str]:
 
 
 def _substitute(value: object, row: Mapping[str, str]) -> object:
-    """Replace the placeholders in the strings of a TOML value. Keys, numbers and booleans stay the same."""
     if isinstance(value, str):
         return _PLACEHOLDER.sub(lambda match: row[match.group(1)] if match.group(1) else match.group(0)[0], value)
     if isinstance(value, list):
@@ -235,5 +228,5 @@ def _file_pattern(script: str) -> tuple[str, re.Pattern[str]]:
 
 
 def _natural_key(text: str) -> tuple[str | int, ...]:
-    """Split the digits from the text, so ``2`` sorts before ``10``. Digits are at odd positions."""
+    """Split digits from text, so ``2`` sorts before ``10``."""
     return tuple(int(part) if index % 2 else part for index, part in enumerate(re.split(r"(\d+)", text)))

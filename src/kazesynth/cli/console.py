@@ -13,11 +13,9 @@ STATE_STYLES: dict[str, str] = {
     State.CANCELLED: "yellow",
     "paused": "yellow",
 }
-"""Colors of job, task and queue states. Other states have no color."""
 
 
 def styled_state(state: str, width: int = 0) -> Text:
-    """A state word in its color, padded to ``width``."""
     return Text(state.ljust(width), STATE_STYLES.get(state, ""))
 
 

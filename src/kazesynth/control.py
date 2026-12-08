@@ -1,22 +1,10 @@
 """
-The wire format between Kazé clients and the process that runs jobs.
-No networking here.
+The wire format between Kazé clients and the process that runs jobs: JSON objects, one per line, over loopback TCP.
+Clients find the process through the connection file (``daemon.json``).
 
-That process listens on loopback TCP.
-Clients find it through the connection file (``daemon.json``), which holds the port and a token.
-Messages are JSON objects, one per line:
-
-- Hello: ``{"op": "hello", "token": ..., "version": ...}``.
-  The server answers ``{"hello": {"version": ..., "pid": ...}}``, or ``{"error": ...}`` and closes.
-- Request: ``{"id": 7, "op": "cancel_job", "job_id": 3}``.
-  The reply is ``{"reply": 7, "value": ...}`` or ``{"reply": 7, "error": "message"}``.
-- Event, pushed to every client: ``{"event": {...}}``.
-  Most events come from the scheduler. ``ShutdownChanged`` comes from the process itself.
-
-After the hello reply, the server sends the events that describe the running jobs and the shutdown.
-It answers requests only after that, so the reply to ``{"op": "ping"}`` tells a client it has the whole state.
-
-Fields are trusted after the hello, which checks ``CONTROL_VERSION``.
+A hello checked against ``CONTROL_VERSION`` opens the connection;
+the server then replays the current state as events before it answers requests,
+so a reply means the client has the whole state.
 """
 
 import json

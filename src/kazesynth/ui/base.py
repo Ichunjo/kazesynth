@@ -50,14 +50,17 @@ class PathSuggester(Suggester):
     async def get_suggestion(self, value: str) -> str | None:
         if not value:
             return None
+
         if value.endswith(("/", "\\")):
             folder, prefix = Path(value), ""
         else:
             folder, prefix = Path(value).parent, Path(value).name
+
         try:
             entries = sorted(folder.iterdir(), key=lambda entry: entry.name.lower())
         except OSError:
             return None
+
         for entry in entries:
             if not entry.name.lower().startswith(prefix.lower()) or entry.name == prefix:
                 continue
@@ -77,7 +80,6 @@ def theme_color(app: App[Any], token: str) -> str:
 
 
 def progress_bar(app: App[Any], fraction: float, width: int) -> Text:
-    """A bar of ``width`` cells, filled to ``fraction`` (0 to 1), in the theme's colors."""
     fraction = min(max(fraction, 0.0), 1.0)
     halves = round(fraction * width * 2)
     full, half = divmod(halves, 2)
@@ -89,7 +91,6 @@ def progress_bar(app: App[Any], fraction: float, width: int) -> Text:
 
 
 def selected_row_key(table: DataTable[Any]) -> str | None:
-    """The key of the row under the cursor, or None if the table is empty."""
     if table.row_count == 0:
         return None
     row_key, _ = table.coordinate_to_cell_key(table.cursor_coordinate)
@@ -97,7 +98,6 @@ def selected_row_key(table: DataTable[Any]) -> str | None:
 
 
 def unquote(text: str) -> str:
-    """Strip spaces, then one pair of matching quotes around the whole text."""
     text = text.strip()
     if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
         return text[1:-1].strip()

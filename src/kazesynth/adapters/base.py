@@ -1,8 +1,4 @@
-"""
-Common parts of the encoder adapters.
-
-An adapter builds the command line of one tool and reads its stderr.
-"""
+"""Common parts of the encoder adapters."""
 
 import re
 from abc import ABC, abstractmethod
@@ -127,10 +123,9 @@ class Adapter(ABC):
         options: Mapping[str, OptionValue],
         extra_args: Sequence[str],
     ) -> list[str]:
-        """Return the full command line. The input is always stdin."""
+        """The full command line. The input is always stdin."""
 
     def parse_line(self, line: str) -> EncoderProgress | None:
-        """Return progress if the line is a progress line, else None."""
         return None
 
     def continue_problem(self, options: Mapping[str, OptionValue], extra_args: Sequence[str]) -> str | None:

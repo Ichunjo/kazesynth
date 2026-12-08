@@ -18,8 +18,6 @@ from .model import NodeRef
 
 @dataclass(slots=True)
 class WorkerOutput:
-    """Events and plain log lines collected from a finished worker."""
-
     events: list[Event] = field(default_factory=list)
     logs: list[str] = field(default_factory=list)
 
@@ -31,7 +29,6 @@ class WorkerOutput:
 
     @classmethod
     def parse(cls, text: str) -> WorkerOutput:
-        """Split worker stderr into protocol events and plain log lines."""
         output = cls()
         for line in text.splitlines():
             event = decode_line(line)

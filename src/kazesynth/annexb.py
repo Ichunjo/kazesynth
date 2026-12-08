@@ -42,7 +42,6 @@ class Scan(NamedTuple):
 
     @property
     def cut(self) -> Cut | None:
-        """The last safe cut, or None."""
         return self.cuts[-1] if self.cuts else None
 
 
@@ -56,7 +55,6 @@ class _Nal(NamedTuple):
 
 
 def scan(path: Path, codec: Codec) -> Scan:
-    """Count the pictures of a stream and find its safe cuts."""
     with path.open("rb") as file:
         if os.fstat(file.fileno()).st_size == 0:
             return Scan(0, ())  # mmap cannot map an empty file

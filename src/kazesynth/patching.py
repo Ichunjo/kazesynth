@@ -1,9 +1,4 @@
-"""
-Encodes frame ranges of a finished video stream again, and splices them into it.
-
-Each range grows to the safe IDR cuts around it, so every piece starts with an IDR frame
-and the frames after it never refer to a frame of the piece.
-"""
+"""Encodes frame ranges of a finished video stream again, and splices them in."""
 
 import re
 import shutil
@@ -73,10 +68,6 @@ def check_ranges(ranges: Sequence[FrameRange]) -> None:
 
 
 def prepare(output: Path, codec: Codec, ranges: Sequence[FrameRange], total: int) -> tuple[Piece, ...]:
-    """
-    Find the pieces that cover ``ranges``, and delete the pieces of an older patch.
-    ``total`` is the number of frames of the clip.
-    """
     if not output.exists():
         raise TaskFailedError(f"{output.name} does not exist, so it cannot be patched. Retry the job instead")
     scan = annexb.scan(output, codec)
@@ -112,7 +103,6 @@ def prepare(output: Path, codec: Codec, ranges: Sequence[FrameRange], total: int
 
 
 def piece_node(node: VideoNodeInfo, piece: Piece) -> VideoNodeInfo:
-    """The node as the encoder sees it when it encodes only ``piece``."""
     sliced = node.copy()
     sliced["num_frames"] = piece.frames
     sliced["zones"] = shift_zones(node["zones"], piece.start, piece.end)
@@ -120,10 +110,7 @@ def piece_node(node: VideoNodeInfo, piece: Piece) -> VideoNodeInfo:
 
 
 def finish(output: Path, pieces: Sequence[Piece], codec: Codec) -> None:
-    """
-    Check the pieces, then splice them into ``output``.
-    The splice writes a new file first, so a crash leaves the old files as they were.
-    """
+    # The splice writes a new file first, so a crash leaves the old files as they were.
     headers = annexb.parameter_sets(output, codec)
     for piece in pieces:
         if (frames := annexb.scan(piece.target, codec).frames) != piece.frames:

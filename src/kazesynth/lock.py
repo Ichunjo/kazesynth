@@ -1,7 +1,5 @@
 """
 Allow only one Kazé process to run jobs at a time.
-
-Two schedulers on one database would run the same jobs twice.
 The OS file lock is released when the process ends, even after a crash, so a stale lock never blocks a start.
 """
 
@@ -16,12 +14,9 @@ else:
     import fcntl
 
 POLL_INTERVAL: Final = 0.1
-"""Seconds between two tries while ``acquire`` waits for the lock."""
 
 
 class InstanceLock:
-    """An OS file lock that only one process can hold."""
-
     def __init__(self, path: Path) -> None:
         self.path = path
         self._file: BinaryIO | None = None
@@ -32,7 +27,6 @@ class InstanceLock:
             await asyncio.sleep(POLL_INTERVAL)
 
     def try_acquire(self) -> bool:
-        """Take the lock without waiting. Returns False if another process holds it."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         file = self.path.open("a+b")
         try:

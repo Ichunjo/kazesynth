@@ -1,6 +1,5 @@
 """
-Wire protocol between the Kazé supervisor and the worker.
-Both import it, so it must only use the standard library.
+Wire protocol between the Kazé supervisor and the worker. Both import it, so standard library only.
 
 - stdout: frame data (Y4M, WAV or W64).
 - stderr: events, one per line, as ``EVENT_PREFIX`` and a JSON object.

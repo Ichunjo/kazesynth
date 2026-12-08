@@ -73,7 +73,6 @@ class TrackMeta(NamedTuple):
     forced: bool | None = None
 
     def to_dict(self) -> dict[str, object]:
-        """Return the properties that are set. Unset (None) properties are left out."""
         values = {"language": self.language, "name": self.name, "default": self.default, "forced": self.forced}
         return {key: value for key, value in values.items() if value is not None}
 

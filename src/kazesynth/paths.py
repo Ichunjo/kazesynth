@@ -1,8 +1,4 @@
-"""
-Where Kazé keeps its files.
-
-Set ``KAZE_HOME`` to put everything under one folder (used by tests).
-"""
+"""Where Kazé keeps its files."""
 
 import os
 from pathlib import Path
@@ -35,12 +31,10 @@ class Paths(NamedTuple):
 
     @property
     def daemon_file(self) -> Path:
-        """How clients reach the process that runs jobs (see ``control.py``)."""
         return self.data / "daemon.json"
 
     @property
     def daemon_log(self) -> Path:
-        """Output of the background process: it has no terminal."""
         return self.logs / "daemon.log"
 
     def job_logs(self, job_id: int) -> Path:

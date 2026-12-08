@@ -49,7 +49,6 @@ class Store:
         self._db.close()
 
     def ensure_queue(self, name: str, *, on_failure: OnFailure, concurrency: int = 1) -> QueueRecord:
-        """Return the queue, creating it with these defaults if it does not exist."""
         self._db.execute(
             "INSERT OR IGNORE INTO queues (name, concurrency, on_failure) VALUES (?, ?, ?)",
             (name, concurrency, str(on_failure)),
@@ -94,7 +93,6 @@ class Store:
             raise ValueError(f"queue {name!r} does not exist")
 
     def add_job(self, queue: str, spec: JobSpec, tasks: Sequence[tuple[TaskKind, str]]) -> int:
-        """Add a job at the end of ``queue`` with its tasks, all pending."""
         with self._transaction():
             position = int(self._db.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM jobs").fetchone()[0])
             job_id = int(
@@ -218,7 +216,6 @@ class Store:
             self._set_patch_reasons(job_id)
 
     def clear_patch(self, job_id: int, index: int) -> None:
-        """Forget the patch of a task, once it is done."""
         self._db.execute("UPDATE tasks SET patch = NULL WHERE job_id = ? AND idx = ?", (job_id, index))
 
     def recover_interrupted(self) -> int:
@@ -321,12 +318,10 @@ class Store:
 
 
 def patch_reason(ranges: Sequence[FrameRange]) -> str:
-    """The reason of a video task that waits to patch ``ranges``."""
     return f"Patches frames {', '.join(map(str, ranges))}"
 
 
 def _ranges(value: object) -> tuple[FrameRange, ...]:
-    """Read the ``patch`` column."""
     if value is None:
         return ()
     return tuple(FrameRange(int(start), int(end)) for start, end in json.loads(str(value)))

@@ -43,8 +43,6 @@ class TaskProgress:
 
 
 class LiveState:
-    """The current task progress of each running job."""
-
     def __init__(self) -> None:
         self._progress: dict[int, TaskProgress] = {}
 

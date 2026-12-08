@@ -8,7 +8,6 @@ from .model import JobSpec
 
 
 def missing_tools(spec: JobSpec, settings: Settings, adapters: Mapping[str, Adapter]) -> list[str]:
-    """Tools a job needs but that cannot be found, as readable names."""
     missing: list[str] = []
 
     for track in spec.tracks:

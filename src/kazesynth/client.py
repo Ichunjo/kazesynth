@@ -1,7 +1,6 @@
 """
-Talks to the process that runs jobs, and starts it in the background when needed.
-
-``RemoteScheduler`` has the method names of ``Scheduler``, but each call is a request.
+Talks to the process that runs jobs (``RemoteScheduler`` mirrors ``Scheduler`` over requests),
+and starts it in the background when needed.
 """
 
 import asyncio
@@ -78,7 +77,6 @@ def _log_tail(path: Path, lines: int = 15) -> str:
 
 
 async def _receive(reader: asyncio.StreamReader) -> Message | None:
-    """The next message, or None when the connection closed or broke."""
     try:
         line = await reader.readline()
         return decode(line) if line else None
@@ -121,7 +119,6 @@ class RemoteScheduler:
 
     @property
     def info(self) -> ControlInfo | None:
-        """The process this client is connected to, or None."""
         return self._info
 
     @property
@@ -130,7 +127,6 @@ class RemoteScheduler:
 
     @property
     def shutdown_when_done(self) -> bool:
-        """True when the process shuts the computer down once its jobs are done."""
         return self._shutdown is Shutdown.ARMED
 
     def is_active(self, job_id: int) -> bool:
@@ -175,7 +171,6 @@ class RemoteScheduler:
             await asyncio.sleep(0.1)
 
     async def wait_closed(self) -> None:
-        """Return when the connection closes. Raises the error of a bug in ``on_event``."""
         if self._read_task is not None:
             await self._read_task
 
@@ -225,21 +220,17 @@ class RemoteScheduler:
         await self._request("update_queue", name=name, concurrency=concurrency, on_failure=on_failure)
 
     async def set_shutdown_when_done(self, *, enabled: bool) -> None:
-        """Make the process shut the computer down once its jobs are done, or not."""
         await self._request("set_shutdown_when_done", enabled=enabled)
 
     async def reload_settings(self) -> None:
-        """Make the process read ``settings.toml`` again."""
         await self._request("reload_settings")
 
     async def stop(self) -> None:
-        """Stop the process that runs jobs. Returns once it has cancelled its running jobs."""
         await self._request("stop")
         await self.wait_closed()
 
     # Private
     async def _try_open(self) -> ControlInfo | None:
-        """Connect to the process in the connection file. None if it does not answer."""
         info = read_info(self._paths.daemon_file)
         if info is None:
             return None

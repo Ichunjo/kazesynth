@@ -54,13 +54,11 @@ def build_args(binary: str, spec: MuxSpec, tracks: Sequence[MuxTrack], attachmen
 
 
 def parse_progress(line: str) -> int | None:
-    """Return the percentage of a ``#GUI#progress`` line, else None."""
     match = PROGRESS.match(line)
     return int(match[1]) if match else None
 
 
 def clean_message(line: str) -> str:
-    """Turn ``#GUI#error text`` into ``error: text``; leave other lines unchanged."""
     for kind in ("error", "warning"):
         prefix = f"#GUI#{kind} "
         if line.startswith(prefix):

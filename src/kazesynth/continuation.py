@@ -23,20 +23,15 @@ class Segment(NamedTuple):
 
 class Plan(NamedTuple):
     start: int
-    """The first frame to encode."""
     segments: tuple[Segment, ...]
-    """The parts that are already encoded, in order. Empty when the encode starts from frame 0."""
     target: Path
-    """The file the encoder writes."""
 
 
 def part_path(output: Path, number: int, name: str = "part") -> Path:
-    """The file of part ``number``. A patch names its pieces ``patch``."""
     return output.with_name(f"{output.stem}.{name}{number}{output.suffix}")
 
 
 def existing_parts(output: Path, name: str = "part") -> list[Path]:
-    """The part files of an output, from part 1 up to the first missing number."""
     parts: list[Path] = []
     for number in itertools.count(1):
         path = part_path(output, number, name)
@@ -47,19 +42,12 @@ def existing_parts(output: Path, name: str = "part") -> list[Path]:
 
 
 def remove_parts(output: Path, keep: int = 0, name: str = "part") -> None:
-    """
-    Delete the part files after the first ``keep``.
-    The highest number goes first, so the parts left always start at 1 with no gap.
-    """
+    # The highest number goes first, so the parts left always start at 1 with no gap.
     for path in reversed(existing_parts(output, name)[keep:]):
         path.unlink()
 
 
 def prepare(output: Path, codec: Codec, total: int) -> Plan:
-    """
-    Find where the encode of ``output`` continues, and delete the parts that cannot be used.
-    ``total`` is the number of frames of the clip.
-    """
     segments: list[Segment] = []
     start = 0
     for path in [output, *existing_parts(output)]:
@@ -81,7 +69,6 @@ def prepare(output: Path, codec: Codec, total: int) -> Plan:
 
 
 def continued_node(node: VideoNodeInfo, start: int) -> VideoNodeInfo:
-    """The node as the encoder sees it when the encode starts at frame ``start``."""
     continued = node.copy()
     continued["num_frames"] = node["num_frames"] - start
     continued["zones"] = shift_zones(node["zones"], start)
@@ -107,10 +94,7 @@ def shift_zones(zones: Sequence[Zone], start: int, end: int | None = None) -> li
 
 
 def finish(output: Path, plan: Plan, codec: Codec, total: int) -> None:
-    """
-    Check the new part, then join the segments and the new part into ``output``.
-    The join writes a new file first, so a crash leaves the old files as they were.
-    """
+    # The join writes a new file first, so a crash leaves the old files as they were.
     if not plan.segments:
         return
 
@@ -133,7 +117,6 @@ def finish(output: Path, plan: Plan, codec: Codec, total: int) -> None:
 
 
 def copy_bytes(source: BinaryIO, destination: BinaryIO, count: int) -> None:
-    """Copy ``count`` bytes from the current position of ``source``."""
     left = count
     while left > 0:
         chunk = source.read(min(CHUNK, left))

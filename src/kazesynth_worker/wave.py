@@ -1,9 +1,4 @@
-"""
-The WAV header.
-
-``output(wav=True)`` fails above 4 GiB,
-so the worker writes its own header, then calls ``output`` without a container for the raw samples.
-"""
+"""The WAV header."""
 
 import struct
 import uuid
@@ -44,7 +39,6 @@ def wav_header(node: vs.AudioNode) -> bytes:
 
 
 def format_chunk(node: vs.AudioNode) -> bytes:
-    """A 40-byte WAVEFORMATEXTENSIBLE structure."""
     block_align = node.num_channels * ((node.bits_per_sample + 7) // 8)
     return struct.pack(
         "<HHIIHHHHI16s",
