@@ -4,6 +4,9 @@ The settings live in `settings.toml`, in your config folder.
 Every key is optional, and a missing file simply means the defaults.
 The Settings screen of the TUI (`/settings`) edits it for you, and you can also edit the file by hand.
 
+!!! info
+    When you edit the file by hand, it notices the change within a few seconds.
+
 ## Where the settings live
 
 `<config>` is the user config folder that [platformdirs](https://platformdirs.readthedocs.io) gives for `kazesynth`.
@@ -59,7 +62,7 @@ A venv near the script, or the interpreter that last worked for its folder, come
 If you work without virtual environments, this is the one key you will want to set.
 
 `on_failure` only applies to queues created after you change it.
-Each existing queue keeps its own value, which you change with `kaze queue` or in the Queues screen.
+Each existing queue keeps its own value, which you change with `kaze queue NAME` or in the Queues screen.
 [Queues](../queues.md) explains both choices.
 
 `keep_awake` stops the computer from going to sleep after a time without use while a job runs.

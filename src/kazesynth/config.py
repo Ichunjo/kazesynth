@@ -152,7 +152,7 @@ class Table:
         try:
             with path.open("rb") as file:
                 return cls(tomllib.load(file), str(path))
-        except tomllib.TOMLDecodeError as error:
+        except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
             raise ConfigError(f"{path}: {error}") from error
 
     def _error(self, key: str, expected: str) -> ConfigError:

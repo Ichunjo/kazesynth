@@ -43,6 +43,12 @@ class Paths(NamedTuple):
         """Output of the background process: it has no terminal."""
         return self.logs / "daemon.log"
 
+    def job_logs(self, job_id: int) -> Path:
+        return self.logs / f"job-{job_id}"
+
+    def task_log(self, job_id: int, index: int) -> Path:
+        return self.job_logs(job_id) / f"task-{index}.log"
+
 
 def default_paths() -> Paths:
     home = os.environ.get("KAZE_HOME")

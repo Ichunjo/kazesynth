@@ -15,6 +15,7 @@ from ..config import ConfigError, ProjectConfig, Settings, load_presets
 from ..control import ControlEvent, ShutdownChanged
 from ..exception import DaemonError
 from ..jobfile import load_job_file
+from ..live import LiveState
 from ..model import EncoderSettings, JobSpec, Shutdown
 from ..paths import Paths, default_paths
 from ..store import Store
@@ -22,7 +23,6 @@ from ..workerpkg import worker_path
 from .base import PathSuggester, SchedulerUpdate
 from .commands import SlashCommands
 from .dialogs import ChoiceDialog, PromptDialog
-from .live import LiveState
 from .screens.batch import BatchScreen
 from .screens.jobs import JobsScreen
 from .screens.menu import MainMenu

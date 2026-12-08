@@ -1,22 +1,32 @@
 from __future__ import annotations
 
+import asyncio
 import re
 import tomllib
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+import kazesynth.cli.cmd.log as log_command
+import kazesynth.cli.cmd.queue as queue_command
+import kazesynth.cli.cmd.shutdown as shutdown_command
 from kazesynth.adapters import ADAPTERS
 from kazesynth.cli import main
+from kazesynth.cli.cmd.add import add
+from kazesynth.cli.cmd.jobs import jobs as list_jobs
+from kazesynth.cli.cmd.pause import pause, resume
+from kazesynth.cli.cmd.retry import retry
 from kazesynth.config import PRESET_KEYS, PROJECT_TEMPLATE, ProjectConfig
 from kazesynth.jobfile import JOB_KEYS, MUX_INPUT_KEYS, MUX_KEYS, TEMPLATE, TRACK_KEYS, load_job_file
 from kazesynth.jobtemplate import expand, template_queue
 from kazesynth.model import EncoderSettings, FrameRange, JobSpec, OnFailure, State, TaskKind, TrackSpec
-from kazesynth.paths import default_paths
+from kazesynth.paths import Paths, default_paths
+from kazesynth.scheduler import JobChanged, QueueChanged
 from kazesynth.store import Store
 
-from .helpers import PowerRecorder
+from .helpers import FAKES, PowerRecorder, SchedulerRecorder, connected, failing_spec, slow_spec
 
 
 def test_export(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -133,20 +143,24 @@ def test_template_refuses_pyproject(tmp_path: Path, capsys: pytest.CaptureFixtur
 
 def test_queue_delete(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["queue", "night"]) == 0  # creates the queue
-    assert main(["queue", "night", "--delete", "--pause"]) == 1
-    assert "cannot be used with other options" in capsys.readouterr().err
-
-    assert main(["queue", "night", "--delete"]) == 0
+    assert main(["queue", "delete", "night"]) == 0
     assert "queue night: deleted" in capsys.readouterr().out
     assert main(["queue"]) == 0
     assert "night" not in capsys.readouterr().out
 
-    assert main(["queue", "night", "--delete"]) == 1
+    assert main(["queue", "delete", "night"]) == 1
     assert "does not exist" in capsys.readouterr().err
-    assert main(["queue", "default", "--delete"]) == 1
+    assert main(["queue", "delete", "default"]) == 1
     assert "default queue cannot be deleted" in capsys.readouterr().err
-    assert main(["queue", "--delete"]) == 1
-    assert "needs a queue name" in capsys.readouterr().err
+    with pytest.raises(SystemExit):  # a subcommand without its name is a usage error
+        main(["queue", "delete"])
+
+
+def test_queue_named_like_a_subcommand(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["queue", "--", "pause"]) == 0  # after `--`, the name reaches the default command
+    assert capsys.readouterr().out.startswith("pause: running")
+    assert main(["queue", "resume", "pause"]) == 0
+    assert capsys.readouterr().out.startswith("pause: running")
 
 
 def test_stop_and_jobs_without_a_process(capsys: pytest.CaptureFixture[str]) -> None:
@@ -169,11 +183,11 @@ def test_cancel_without_a_process(tmp_path: Path, capsys: pytest.CaptureFixture[
         store.set_job_state(left_by_crash, State.RUNNING)
         store.set_task_state(left_by_crash, 0, State.RUNNING)
 
-    assert main(["cancel", str(pending), str(left_by_crash), "999"]) == 0
+    assert main(["cancel", str(pending), str(left_by_crash), "999"]) == 1, "job 999 cannot be cancelled"
     captured = capsys.readouterr()
     assert f"job {pending}: cancelled" in captured.out
     assert f"job {left_by_crash}: cancelled" in captured.out
-    assert "job 999: not pending or running" in captured.err
+    assert "Job 999 is not pending or running" in captured.err
     with Store(default_paths().database, ADAPTERS) as store:
         for job_id in (pending, left_by_crash):
             job = store.get_job(job_id)
@@ -334,3 +348,304 @@ def test_run_shutdown_needs_a_job_and_a_platform(capsys: pytest.CaptureFixture[s
     fake_power.supported = False
     assert main(["run", "--shutdown"]) == 1
     assert "Windows and Linux only" in capsys.readouterr().err
+
+
+# Logs, progress and the control of running jobs
+
+
+def _store_job(
+    states: Sequence[State],
+    job_state: State,
+    *,
+    queue: str = "default",
+    reason: str | None = None,
+    logs: Mapping[int, str] | None = None,
+) -> int:
+    """A job with one task for each state, and these task logs."""
+    paths = default_paths()
+    spec = JobSpec(
+        name="job",
+        script=paths.data / "a.vpy",
+        tracks=(TrackSpec(node=0, encoder=EncoderSettings("x264"), output=paths.data / "a.264"),),
+    )
+    with Store(paths.database, ADAPTERS) as store:
+        store.ensure_queue(queue, on_failure=OnFailure.STOP)
+        job_id = store.add_job(queue, spec, [(TaskKind.VIDEO, f"task {index}") for index in range(len(states))])
+        for index, state in enumerate(states):
+            store.set_task_state(job_id, index, state)
+        store.set_job_state(job_id, job_state, reason)
+    for index, text in (logs or {}).items():
+        path = paths.task_log(job_id, index)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+    return job_id
+
+
+def _append(job_id: int, index: int, text: str) -> None:
+    with default_paths().task_log(job_id, index).open("a", encoding="utf-8", newline="\n") as file:
+        file.write(text)
+
+
+class Output:
+    """The output of a command that runs in the test's event loop, collected as it comes."""
+
+    def __init__(self, capsys: pytest.CaptureFixture[str]) -> None:
+        self.out = ""
+        self.err = ""
+        self._capsys = capsys
+
+    def read(self) -> None:
+        captured = self._capsys.readouterr()
+        self.out += captured.out
+        self.err += captured.err
+
+    async def wait_for(self, text: str) -> None:
+        async with asyncio.timeout(10):
+            while text not in self.out:
+                await asyncio.sleep(0.01)
+                self.read()
+
+
+@pytest.mark.parametrize(
+    ("states", "job_state", "logs", "shown"),
+    [
+        pytest.param(
+            [State.DONE, State.RUNNING, State.PENDING], State.RUNNING, {0: "a\n", 1: "b\n"}, "b", id="running"
+        ),
+        pytest.param(
+            [State.DONE, State.FAILED, State.PENDING],
+            State.FAILED,
+            {0: "a\n", 1: "b\n", 2: "stale\n"},
+            "b",
+            id="failed-next-to-a-stale-log",
+        ),
+        pytest.param([State.FAILED, State.DONE], State.FAILED, {0: "patch\n", 1: "old mux\n"}, "patch", id="patch"),
+        pytest.param([State.DONE, State.DONE], State.DONE, {0: "a\n", 1: "mux\n"}, "mux", id="done"),
+    ],
+)
+def test_log_shows_the_task_that_matters(
+    states: list[State], job_state: State, logs: dict[int, str], shown: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    job_id = _store_job(states, job_state, logs=logs)
+    assert main(["log", str(job_id)]) == 0
+    assert capsys.readouterr().out == f"{shown}\n"
+
+
+def test_log_of_one_task(capsys: pytest.CaptureFixture[str]) -> None:
+    job_id = _store_job([State.DONE, State.DONE], State.DONE, logs={0: "a\n", 1: "b\n"})
+    assert main(["log", str(job_id), "0"]) == 0
+    assert capsys.readouterr().out == "a\n"
+    assert main(["log", str(job_id), "5"]) == 1
+    assert f"Job {job_id} has no task 5" in capsys.readouterr().err
+    assert main(["log", "999"]) == 1
+    assert "Job 999 does not exist" in capsys.readouterr().err
+
+    started = _store_job([State.FAILED, State.PENDING], State.FAILED, logs={0: "a\n"})
+    assert main(["log", str(started), "1"]) == 0
+    assert capsys.readouterr().err.startswith(f"Task 1 of job {started} has no log yet.")
+
+
+def test_log_shows_the_reason_and_hints(capsys: pytest.CaptureFixture[str]) -> None:
+    # A job can fail before its first task. The log of an earlier run does not hide the reason.
+    failed = _store_job([State.DONE], State.FAILED, reason="No Python found", logs={0: "earlier run\n"})
+    assert main(["log", str(failed)]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "earlier run\n"
+    assert captured.err.strip() == "No Python found"
+
+    never = _store_job([State.PENDING], State.FAILED, reason="No Python found")
+    assert main(["log", str(never)]) == 0
+    assert capsys.readouterr().err.splitlines() == [f"Job {never} has no log yet.", "No Python found"]
+
+    waiting = _store_job([State.PENDING], State.PENDING, queue="night")
+    with Store(default_paths().database, ADAPTERS) as store:
+        store.update_queue("night", paused=True)
+    assert main(["log", str(waiting)]) == 0
+    assert "Queue 'night' is paused. The job starts when it resumes (kaze queue resume night)." in (
+        capsys.readouterr().err
+    )
+
+
+async def test_log_follow_goes_through_the_tasks(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(log_command, "FOLLOW_INTERVAL", 0.01)
+    job_id = _store_job([State.RUNNING, State.PENDING], State.RUNNING, logs={0: "video\n", 1: "earlier run\n"})
+    output = Output(capsys)
+    follow = asyncio.create_task(log_command.log(job_id, follow=True))
+    await output.wait_for("video\n")
+
+    # Nothing awaits here, so for the follow, the end of the video and the whole mux happen between two reads.
+    _append(job_id, 0, "video done\n")
+    _append(job_id, 1, "mux\nlast line without a newline")
+    with Store(default_paths().database, ADAPTERS) as store:
+        store.set_task_state(job_id, 0, State.DONE)
+        store.set_task_state(job_id, 1, State.DONE)
+        store.set_job_state(job_id, State.DONE)
+
+    async with asyncio.timeout(10):
+        assert await follow == 0
+    output.read()
+    assert output.out == "video\nvideo done\nmux\nlast line without a newline"
+    assert "No Kazé process is running jobs" in output.err
+
+
+async def test_log_follow_of_a_task_waits_for_the_job(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(log_command, "FOLLOW_INTERVAL", 0.01)
+    # A continued job: its task stays failed until it runs again.
+    job_id = _store_job([State.FAILED], State.PENDING, logs={0: "first run\n"})
+    output = Output(capsys)
+    follow = asyncio.create_task(log_command.log(job_id, 0, follow=True))
+    await output.wait_for("first run\n")
+    assert not follow.done()
+
+    _append(job_id, 0, "second run\n")
+    with Store(default_paths().database, ADAPTERS) as store:
+        store.set_task_state(job_id, 0, State.DONE)
+        store.set_job_state(job_id, State.DONE)
+    async with asyncio.timeout(10):
+        assert await follow == 0
+    output.read()
+    assert output.out == "first run\nsecond run\n"
+
+
+async def test_log_follow_of_a_job_that_fails_before_its_first_task(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(log_command, "FOLLOW_INTERVAL", 0.01)
+    job_id = _store_job([State.PENDING], State.RUNNING)  # loading the script
+    output = Output(capsys)
+    follow = asyncio.create_task(log_command.log(job_id, follow=True))
+    async with asyncio.timeout(10):
+        while "has no log yet" not in output.err:
+            await asyncio.sleep(0.01)
+            output.read()
+
+    with Store(default_paths().database, ADAPTERS) as store:
+        store.set_job_state(job_id, State.FAILED, "No Python found")
+    async with asyncio.timeout(10):
+        assert await follow == 0
+    output.read()
+    assert output.err.count("has no log yet") == 1
+    assert output.err.endswith("No Python found\n")
+
+
+def test_commands_that_need_a_process(capsys: pytest.CaptureFixture[str]) -> None:
+    for argv in (["pause", "1"], ["resume", "1"], ["shutdown", "on"]):
+        assert main(argv) == 1, argv
+        assert "No Kazé process is running jobs." in capsys.readouterr().err
+    for argv in (["shutdown"], ["shutdown", "off"]):
+        assert main(argv) == 0, argv
+        assert capsys.readouterr().out == "No Kazé process is running jobs.\n"
+
+
+def test_queue_options_without_a_process(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["queue", "night", "--concurrency", "2", "--on-failure", "continue"]) == 0
+    assert capsys.readouterr().out == "night: running, concurrency 2, on failure: continue\n"
+    assert main(["queue", "pause", "night"]) == 0
+    assert capsys.readouterr().out == "night: paused, concurrency 2, on failure: continue\n"
+
+    assert main(["queue", "night", "--concurrency", "0"]) == 1
+    assert "concurrency must be at least 1" in capsys.readouterr().err
+    assert main(["queue", "night"]) == 0
+    assert capsys.readouterr().out == "night: paused, concurrency 2, on failure: continue\n", "nothing changed"
+    assert main(["queue", "resume", "night"]) == 0
+    assert capsys.readouterr().out == "night: running, concurrency 2, on failure: continue\n"
+
+
+def test_remove_counts_unknown_jobs_as_failures(capsys: pytest.CaptureFixture[str]) -> None:
+    job_id = _store_job([State.DONE], State.DONE, logs={0: "a\n"})
+    assert main(["remove", str(job_id), "999"]) == 1
+    captured = capsys.readouterr()
+    assert f"job {job_id}: removed" in captured.out
+    assert "Job 999 does not exist" in captured.err
+    assert not default_paths().job_logs(job_id).exists()
+
+
+async def test_shutdown_with_a_process(host: Paths, capsys: pytest.CaptureFixture[str]) -> None:
+    assert await shutdown_command.shutdown("on") == 0
+    assert await shutdown_command.shutdown() == 0
+    assert await list_jobs() == 0
+    out = capsys.readouterr().out
+    assert out.count("The computer shuts down when all jobs are done.") == 2
+    assert "It shuts the computer down when the jobs are done." in out
+
+    assert await shutdown_command.shutdown("off") == 0
+    assert await shutdown_command.shutdown() == 0
+    assert capsys.readouterr().out.count("The computer does not shut down when the jobs are done.") == 2
+
+
+async def test_retry_goes_through_the_process(host: Paths, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    with Store(host.database, FAKES) as store:
+        store.ensure_queue("default", on_failure=OnFailure.STOP)
+        job_id = store.add_job("default", failing_spec(tmp_path), [(TaskKind.VIDEO, "video")])
+        store.set_job_state(job_id, State.FAILED, "broken")
+    recorder = SchedulerRecorder()
+    client = await connected(host, recorder)
+
+    assert await retry([job_id, 999]) == 1
+    # Only the process that runs jobs sends "pending". A change in the store would only show up as "running".
+    await recorder.wait_until(lambda: State.PENDING in recorder.job_states(job_id))
+    captured = capsys.readouterr()
+    assert f"job {job_id}: pending" in captured.out
+    assert "Job 999 is not failed or cancelled" in captured.err
+    await client.close()
+
+
+@pytest.mark.usefixtures("fake_cli_adapters")
+async def test_add_and_queue_go_through_the_process(
+    host: Paths, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    job_file = tmp_path / "job.toml"
+    job_file.write_text(
+        'script = "a.vpy"\npython = "no-python.exe"\n[[track]]\nnode = 0\ntool = "fake-video"\n', encoding="utf-8"
+    )
+    recorder = SchedulerRecorder()
+    client = await connected(host, recorder)
+
+    # Only the process that runs jobs sends these events.
+    assert await queue_command.pause("night") == 0
+    assert capsys.readouterr().out == "night: paused, concurrency 1, on failure: stop\n"
+    await recorder.wait_until(
+        lambda: any(isinstance(e, QueueChanged) and e.queue.name == "night" and e.queue.paused for e in recorder.events)
+    )
+    assert await add([str(job_file)], queue="night") == 0
+    await recorder.wait_until(
+        lambda: any(isinstance(e, JobChanged) and e.state == State.PENDING for e in recorder.events)
+    )
+    assert "added to queue night" in capsys.readouterr().out
+    await client.close()
+
+
+# With VapourSynth
+
+
+@pytest.mark.usefixtures("fake_cli_adapters")
+async def test_jobs_pause_and_resume(
+    vs_python: Path, host: Paths, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    recorder = SchedulerRecorder()
+    client = await connected(host, recorder)
+    job_id = await client.add_job(slow_spec(vs_python, tmp_path / "out"))
+    await recorder.wait_until(lambda: recorder.has_progress(job_id))
+
+    assert await pause([job_id, 999]) == 1
+    await recorder.wait_until(lambda: client.is_paused(job_id))
+    assert await list_jobs() == 0
+    captured = capsys.readouterr()
+    assert f"job {job_id}: paused" in captured.out
+    assert "Job 999 is not running" in captured.err
+    task_line = next(line for line in captured.out.splitlines() if "%" in line)
+    assert task_line.endswith("paused")
+    assert "fps" not in task_line, "the speed is stale while paused"
+
+    assert await resume([job_id]) == 0
+    await recorder.wait_until(lambda: not client.is_paused(job_id))
+    assert await resume([job_id]) == 1
+    assert f"Job {job_id} is not paused" in capsys.readouterr().err
+
+    await client.cancel_job(job_id)
+    await recorder.wait_until(lambda: State.CANCELLED in recorder.job_states(job_id))
+    await client.close()

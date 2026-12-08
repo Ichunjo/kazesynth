@@ -17,6 +17,7 @@ from kazesynth.config import (
     load_presets,
     save_preset,
 )
+from kazesynth.live import LiveState
 from kazesynth.model import EncoderSettings, OnFailure, State
 from kazesynth.runner import MuxProgress, Progress
 from kazesynth.scheduler import JobChanged, TaskChanged, TaskOutput
@@ -29,7 +30,6 @@ from kazesynth.ui.base import (
     theme_color,
     unquote,
 )
-from kazesynth.ui.live import LiveState
 
 
 def test_dump_toml_round_trip() -> None:

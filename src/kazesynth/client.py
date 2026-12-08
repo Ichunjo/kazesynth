@@ -149,6 +149,7 @@ class RemoteScheduler:
         Connect to the process that runs jobs.
         With ``start``, start one if none runs.
 
+        Returns once the events that describe the running jobs have arrived, so ``is_active`` and the others are right.
         Returns None when nothing runs and ``start`` is False.
         Raises DaemonError when the process cannot be started or reached, or runs another version of Kazé.
         """
@@ -270,6 +271,12 @@ class RemoteScheduler:
         self._info = info
         self._writer = writer
         self._read_task = asyncio.create_task(self._read(reader, writer), name="kaze-control")
+        try:
+            # The reply comes after the replay, so the state of the running jobs is known when connect returns.
+            await self._request("ping")
+        except DaemonError:
+            await self._read_task  # raises a bug in on_event; returns at once if the connection only closed
+            return None
         return info
 
     async def _read(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -325,7 +332,7 @@ class RemoteScheduler:
             raise DaemonError(NOT_CONNECTED)
 
         self._next_id += 1
-        future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
+        future = asyncio.get_running_loop().create_future()
         self._pending[self._next_id] = future
         writer.write(encode({"id": self._next_id, "op": op, **fields}))
         return await future

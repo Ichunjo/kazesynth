@@ -11,15 +11,17 @@ import importlib.util
 import os
 import shutil
 import sys
+from collections.abc import AsyncGenerator
 from pathlib import Path
 
 import pytest
 
 from kazesynth import power
+from kazesynth.cli import helpers as cli_helpers
 from kazesynth.paths import Paths, default_paths
 from kazesynth.workerpkg import worker_path
 
-from .helpers import PATTERNS, PowerRecorder
+from .helpers import FAKES, PATTERNS, PowerRecorder, start_host, stop_host
 
 
 @pytest.fixture(autouse=True)
@@ -81,3 +83,16 @@ def vspipe(vs_python: Path) -> str:
 @pytest.fixture(scope="session")
 def patterns_script() -> Path:
     return PATTERNS
+
+
+@pytest.fixture
+async def host(paths: Paths, worker: Path) -> AsyncGenerator[Paths]:
+    task = await start_host(paths, worker)
+    yield paths
+    await stop_host(task)
+
+
+@pytest.fixture
+def fake_cli_adapters(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let the CLI read jobs that use the fake tools, like the ``host`` does."""
+    monkeypatch.setattr(cli_helpers, "ADAPTERS", FAKES)

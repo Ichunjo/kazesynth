@@ -1,8 +1,6 @@
-import sys
-
 from ...client import RemoteScheduler
 from ...model import State
-from ..helpers import Context
+from ..helpers import Context, for_each_job
 
 
 async def cancel(job_ids: list[int], /) -> int:
@@ -23,12 +21,11 @@ async def cancel(job_ids: list[int], /) -> int:
     async with RemoteScheduler(ctx.paths) as client:
         connected = await client.connect(start=False) is not None
 
-        with ctx.store() as db:
-            for job_id in job_ids:
+        async def cancel_one(job_id: int) -> str:
+            with ctx.store() as db:
                 job = db.get_job(job_id)
                 if job is None or job.state not in {State.PENDING, State.RUNNING}:
-                    print(f"job {job_id}: not pending or running, nothing to cancel", file=sys.stderr)
-                    continue
+                    raise ValueError(f"Job {job_id} is not pending or running, nothing to cancel")
 
                 if connected:
                     # The process that runs jobs stops the job, or cancels it if it is pending.
@@ -40,6 +37,6 @@ async def cancel(job_ids: list[int], /) -> int:
                     for task in db.tasks(job_id):
                         if task.state == State.RUNNING:
                             db.set_task_state(job_id, task.index, State.CANCELLED, "Cancelled by the user")
+            return "cancelled"
 
-                print(f"job {job_id}: cancelled")
-    return 0
+        return await for_each_job(job_ids, cancel_one)

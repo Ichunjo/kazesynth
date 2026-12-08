@@ -12,12 +12,15 @@ from .cmd.encode import encode
 from .cmd.env import env
 from .cmd.export import export
 from .cmd.jobs import jobs
+from .cmd.log import log
 from .cmd.patch import patch
+from .cmd.pause import pause, resume
 from .cmd.probe import probe
-from .cmd.queue import queue
+from .cmd.queue import queue_app
 from .cmd.remove import remove
 from .cmd.retry import retry
 from .cmd.run import run
+from .cmd.shutdown import shutdown
 from .cmd.stop import stop
 from .cmd.template import template
 from .cmd.tui import tui
@@ -37,13 +40,14 @@ app = App(
 app.default(tui)
 # The help lists the commands in these groups, in the order of a normal workflow.
 for group, commands in (
-    (Group("Run jobs", sort_key=1), (template, add, batch, run, jobs, stop)),
-    (Group("Manage jobs", sort_key=2), (cancel, retry, continue_, patch, remove, export)),
-    (Group("Queues", sort_key=3), (queue,)),
+    (Group("Run jobs", sort_key=1), (template, add, batch, run, jobs, log, stop, shutdown)),
+    (Group("Manage jobs", sort_key=2), (cancel, pause, resume, retry, continue_, patch, remove, export)),
     (Group("Check a script", sort_key=4), (env, probe, encode)),
 ):
     for order, cmd in enumerate(commands):
         app.command(cmd, group=group, sort_key=order)
+app.command(queue_app)  # a sub-app carries its own group
+queue_app.group = Group("Queues", sort_key=3)
 app.command(daemon, name="daemon", show=False)  # started by the TUI and `kaze run --background`
 
 options = Group("Options", sort_key=5)

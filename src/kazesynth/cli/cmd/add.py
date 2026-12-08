@@ -5,7 +5,7 @@ from cyclopts import Parameter
 from ..helpers import Context, load_job_files, queue_jobs
 
 
-def add(files: list[str], /, *, queue: Annotated[str | None, Parameter(metavar="NAME")] = None) -> int:
+async def add(files: list[str], /, *, queue: Annotated[str | None, Parameter(metavar="NAME")] = None) -> int:
     """
     Add job files to a queue.
 
@@ -22,5 +22,6 @@ def add(files: list[str], /, *, queue: Annotated[str | None, Parameter(metavar="
         queue: Queue for the jobs. Default: the default queue.
     """
     ctx = Context.get()
-    queue_jobs(ctx, load_job_files(ctx, files, queue))
+    jobs = load_job_files(ctx, files, queue)
+    await queue_jobs(ctx, jobs)
     return 0

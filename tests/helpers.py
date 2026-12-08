@@ -7,6 +7,7 @@ Helpers that tests import by name live here; fixtures live in ``conftest.py``.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import re
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -15,10 +16,14 @@ from typing import ClassVar, override
 
 from kazesynth.adapters import Adapter, OptionValue, options_to_args
 from kazesynth.annexb import Codec
-from kazesynth.control import ControlEvent
+from kazesynth.client import RemoteScheduler
+from kazesynth.config import Settings
+from kazesynth.control import ControlEvent, read_info
 from kazesynth.model import EncoderSettings, JobSpec, State, TrackSpec
+from kazesynth.paths import Paths
 from kazesynth.runner import MuxProgress, Progress
 from kazesynth.scheduler import JobChanged, TaskChanged, TaskOutput
+from kazesynth.server import serve_jobs
 from kazesynth_worker.protocol import NodeInfo, OutputFormat
 
 TESTS_DIR = Path(__file__).parent
@@ -206,3 +211,28 @@ def slow_spec(vs_python: Path, out: Path, name: str = "slow") -> JobSpec:
             TrackSpec(node=0, encoder=EncoderSettings("fake-video", options={"chunk-delay": 0.01}), output=out / "v"),
         ),
     )
+
+
+async def start_host(paths: Paths, worker: Path, *, grace: float | None = 60.0) -> asyncio.Task[None]:
+    """Run ``serve_jobs`` as a task. Returns once clients can connect."""
+    host = asyncio.create_task(
+        serve_jobs(paths, Settings(), worker, background=True, grace=grace, adapters=FAKES, poll_interval=0.05)
+    )
+    async with asyncio.timeout(10):
+        while read_info(paths.daemon_file) is None:
+            if host.done():
+                host.result()  # raises the error that stopped it
+            await asyncio.sleep(0.01)
+    return host
+
+
+async def stop_host(host: asyncio.Task[None]) -> None:
+    host.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await host
+
+
+async def connected(paths: Paths, recorder: SchedulerRecorder | None = None) -> RemoteScheduler:
+    client = RemoteScheduler(paths, on_event=recorder or SchedulerRecorder())
+    assert await client.connect(start=False)
+    return client

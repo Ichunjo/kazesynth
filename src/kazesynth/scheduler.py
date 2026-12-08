@@ -171,7 +171,7 @@ class Scheduler:
         if job_id in self._active:
             raise ValueError(f"Job {job_id} is running; cancel it before removing it")
         self._store.delete_job(job_id)
-        shutil.rmtree(self._paths.logs / f"job-{job_id}", ignore_errors=True)
+        shutil.rmtree(self._paths.job_logs(job_id), ignore_errors=True)
 
     def retry_job(self, job_id: int) -> None:
         job = self._store.get_job(job_id)
@@ -394,9 +394,11 @@ class Scheduler:
                 return State.CANCELLED, None
             if record.state == State.DONE and task.output.exists():
                 continue
+
             self._set_task(job.id, record.index, State.RUNNING)
-            log_path = self._paths.logs / f"job-{job.id}" / f"task-{record.index}.log"
+            log_path = self._paths.task_log(job.id, record.index)
             log_path.parent.mkdir(parents=True, exist_ok=True)
+
             # Line-buffered: the TUI re-reads this file while the task runs.
             with log_path.open("a", encoding="utf-8", buffering=1) as log:
                 log.write(f"=== started {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %z}: {record.label}\n")
@@ -415,12 +417,10 @@ class Scheduler:
                             record.state in STOPPED,
                             record.patch,
                         )
-                except (TaskFailedError, OSError) as error:
-                    # OSError: an output folder cannot be created, for example.
+                except (TaskFailedError, OSError) as error:  # OSError: an output folder cannot be created, for example.
                     state, reason = State.FAILED, str(error)
                 except asyncio.CancelledError:
-                    # Stopped from outside (quit, or cancel during start-up): record why.
-                    state = State.CANCELLED
+                    state = State.CANCELLED  # Stopped from outside (quit, or cancel during start-up): record why.
                     reason = "Cancelled by the user" if active.cancelled else CLOSED_REASON
                     log.write(f"=== {state}: {reason}\n")
                     self._set_task(job.id, record.index, state, reason)
@@ -433,6 +433,7 @@ class Scheduler:
                     raise
                 if reason:
                     log.write(f"=== {state}: {reason}\n")
+
             self._set_task(job.id, record.index, state, reason)
             if state == State.DONE and record.patch:
                 # After the state: a crash in between must not make the task encode everything again.

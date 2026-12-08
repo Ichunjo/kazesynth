@@ -7,56 +7,34 @@ The subprocess side (``kaze daemon``, ``kaze run --background``, ``kaze stop``) 
 from __future__ import annotations
 
 import asyncio
-import contextlib
-from collections.abc import AsyncGenerator
+import os
 from pathlib import Path
 
 import pytest
 
 from kazesynth.client import RemoteScheduler
 from kazesynth.config import Settings
-from kazesynth.control import CONTROL_VERSION, HOST, LINE_LIMIT, ShutdownChanged, decode, encode, read_info
+from kazesynth.control import (
+    CONTROL_VERSION,
+    HOST,
+    LINE_LIMIT,
+    ControlEvent,
+    ControlInfo,
+    ShutdownChanged,
+    decode,
+    encode,
+    read_info,
+    write_info,
+)
 from kazesynth.exception import AlreadyRunningError, DaemonError
 from kazesynth.lock import InstanceLock
 from kazesynth.model import FrameRange, OnFailure, Shutdown, State
 from kazesynth.paths import Paths
 from kazesynth.scheduler import CLOSED_REASON, JobChanged, JobPaused, QueueChanged, TaskChanged
-from kazesynth.server import serve_jobs
+from kazesynth.server import JobServer, serve_jobs
 from kazesynth.store import Store
 
-from .helpers import FAKES, PowerRecorder, SchedulerRecorder, failing_spec, slow_spec
-
-
-async def start_host(paths: Paths, worker: Path, *, grace: float | None = 60.0) -> asyncio.Task[None]:
-    """Run ``serve_jobs`` as a task. Returns once clients can connect."""
-    host = asyncio.create_task(
-        serve_jobs(paths, Settings(), worker, background=True, grace=grace, adapters=FAKES, poll_interval=0.05)
-    )
-    async with asyncio.timeout(10):
-        while read_info(paths.daemon_file) is None:
-            if host.done():
-                host.result()  # raises the error that stopped it
-            await asyncio.sleep(0.01)
-    return host
-
-
-async def stop_host(host: asyncio.Task[None]) -> None:
-    host.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await host
-
-
-@pytest.fixture
-async def host(paths: Paths, worker: Path) -> AsyncGenerator[Paths]:
-    task = await start_host(paths, worker)
-    yield paths
-    await stop_host(task)
-
-
-async def connected(paths: Paths, recorder: SchedulerRecorder | None = None) -> RemoteScheduler:
-    client = RemoteScheduler(paths, on_event=recorder or SchedulerRecorder())
-    assert await client.connect(start=False)
-    return client
+from .helpers import FAKES, PowerRecorder, SchedulerRecorder, connected, failing_spec, slow_spec, start_host
 
 
 async def test_requests_and_events(host: Paths, tmp_path: Path) -> None:
@@ -282,10 +260,9 @@ async def test_shutdown_state_and_platforms(host: Paths, fake_power: PowerRecord
     client = await connected(host)
     await client.set_shutdown_when_done(enabled=True)
 
-    # A client that connects later learns that the shutdown is on.
-    late = SchedulerRecorder()
-    other = await connected(host, late)
-    await late.wait_until(lambda: other.shutdown_when_done)
+    # A client that connects later knows that the shutdown is on when connect returns.
+    other = await connected(host)
+    assert other.shutdown_when_done
     await other.set_shutdown_when_done(enabled=False)
     assert not other.shutdown_when_done
 
@@ -295,6 +272,82 @@ async def test_shutdown_state_and_platforms(host: Paths, fake_power: PowerRecord
     assert not client.shutdown_when_done
     await client.close()
     await other.close()
+
+
+@pytest.mark.parametrize("answer", [False, True], ids=["before-the-hello-reply", "before-the-ping-reply"])
+async def test_a_connection_that_closes_at_once_means_no_process(paths: Paths, answer: bool) -> None:
+    # Like a process that closes its clients while it exits.
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readline()
+        if answer:
+            writer.write(encode({"hello": {}}))
+        writer.close()
+
+    server = await asyncio.start_server(handle, HOST, 0)
+    port = int(server.sockets[0].getsockname()[1])
+    write_info(paths.daemon_file, ControlInfo(pid=os.getpid(), port=port, token="token"))
+    client = RemoteScheduler(paths)
+    async with asyncio.timeout(5):
+        assert await client.connect(start=False) is None
+    assert client.info is None
+    server.close()
+    await server.wait_closed()
+
+
+async def test_a_bug_in_on_event_during_the_replay_is_raised(host: Paths) -> None:
+    client = await connected(host)
+    await client.set_shutdown_when_done(enabled=True)  # the replay of a new client holds the shutdown state
+
+    def broken(_: ControlEvent) -> None:
+        raise RuntimeError("bug in on_event")
+
+    # Not "no process runs jobs": that would hide the bug.
+    with pytest.raises(RuntimeError, match="bug in on_event"):
+        await RemoteScheduler(host, on_event=broken).connect(start=False)
+    await client.close()
+
+
+def test_settings_reload_when_the_file_changes(paths: Paths, worker: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    with Store(paths.database, FAKES) as store:
+        server = JobServer(store, Settings(), paths, worker, adapters=FAKES)
+        server._check_settings()
+        assert capsys.readouterr().err == "", "no file yet: nothing changed"
+
+        Settings(max_parallel_jobs=2).save(paths.settings_file)
+        server._check_settings()
+        assert server._settings.max_parallel_jobs == 2
+        assert server.scheduler._settings.max_parallel_jobs == 2
+        assert "settings.toml changed: reloaded" in capsys.readouterr().err
+        server._check_settings()
+        assert capsys.readouterr().err == "", "no change since the last load"
+
+        # A broken file keeps the old settings, and the error is shown once.
+        paths.settings_file.write_text("max_parallel_jobs = ", encoding="utf-8")
+        server._check_settings()
+        server._check_settings()
+        assert capsys.readouterr().err.count("the old settings stay") == 1
+        assert server._settings.max_parallel_jobs == 2
+
+        paths.settings_file.write_bytes(b"default_python = 'D:/Vid\xe9os/python.exe'\n")  # not UTF-8
+        server._check_settings()
+        assert "the old settings stay" in capsys.readouterr().err
+        assert server._settings.max_parallel_jobs == 2
+
+        # A reload request (the TUI saves) and the watcher share the version of the file.
+        Settings(max_parallel_jobs=3).save(paths.settings_file)
+        server._reload_settings()
+        server._check_settings()
+        assert capsys.readouterr().err == ""
+        assert server._settings.max_parallel_jobs == 3
+
+
+async def test_the_host_watches_settings(host: Paths, capsys: pytest.CaptureFixture[str]) -> None:
+    Settings(max_parallel_jobs=2).save(host.settings_file)
+    output = ""
+    async with asyncio.timeout(10):
+        while "settings.toml changed: reloaded" not in output:
+            output += capsys.readouterr().err
+            await asyncio.sleep(0.01)
 
 
 # With VapourSynth
@@ -346,10 +399,10 @@ async def test_pause_cancel_and_replay(vs_python: Path, host: Paths, tmp_path: P
     await client.pause_job(job_id)
     assert client.is_paused(job_id)
 
-    # A client that connects late gets the state of the running job at once.
+    # A client that connects late has the state of the running job when connect returns.
     late = SchedulerRecorder()
     other = await connected(host, late)
-    await late.wait_until(lambda: other.is_paused(job_id))
+    assert other.is_paused(job_id)
     assert other.is_active(job_id)
     assert late.events[0] == JobChanged(job_id, State.RUNNING)
     assert any(isinstance(e, TaskChanged) and e.state == State.RUNNING for e in late.events)

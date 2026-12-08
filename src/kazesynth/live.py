@@ -1,8 +1,11 @@
+"""The live progress of running jobs, built from scheduler events."""
+
 from dataclasses import dataclass
 
-from ..model import State
-from ..runner import MuxProgress, Progress
-from ..scheduler import JobChanged, SchedulerEvent, TaskChanged, TaskOutput
+from .control import ControlEvent
+from .model import State
+from .runner import MuxProgress, Progress
+from .scheduler import JobChanged, TaskChanged, TaskOutput
 
 
 @dataclass(slots=True)
@@ -51,7 +54,7 @@ class LiveState:
     def clear(self) -> None:
         self._progress.clear()
 
-    def apply(self, event: SchedulerEvent) -> None:
+    def apply(self, event: ControlEvent) -> None:
         match event:
             case JobChanged(job_id=job_id, state=state) if state != State.RUNNING:
                 self._progress.pop(job_id, None)

@@ -1,6 +1,6 @@
 # The CLI
 
-Everything you can do in the TUI, you can also do with the `kaze` command.
+Almost everything you can do in the TUI, you can also do with the `kaze` command.
 This is useful in scripts, over SSH, or when you simply prefer the terminal.
 
 `kaze --help` lists the commands, and `kaze <command> --help` describes one of them.
@@ -23,7 +23,7 @@ If a tool that a job needs cannot be found, Kazé prints a warning, but it still
 so you can fix the path before the job starts.
 
 `kaze add` only queues the jobs.
-If a background process is already running, it picks them up within a few seconds.
+If a Kazé process is already running jobs, it starts them as soon as their queue allows.
 Otherwise they wait for the next `kaze run` or for the TUI.
 
 ### `kaze batch`
@@ -69,19 +69,48 @@ If a Kazé process is already running jobs, `--background` simply adds the jobs 
 With `--shutdown`, the computer shuts down once the jobs are done.
 It works with or without `--background`, and also when the TUI started the process that runs the jobs:
 `kaze run --background --shutdown` turns the option on in that process.
+You can turn it off again with [`kaze shutdown off`](#stopping-and-shutting-down).
 [Overnight encodes](queues.md#overnight-encodes) explains when the shutdown happens and how to cancel it.
 
 ### `kaze jobs`
 
 `kaze jobs` lists the jobs with their state and their tasks, and the reason of any failure.
+For a running task, it also shows the progress, as the TUI does:
+the percentage, the frame count, the speed, the bitrate and the time left.
 
-Its first line tells you whether a Kazé process is running jobs at the moment. `--queue` limits the list to one queue.
+Its first line tells you whether a Kazé process is running jobs at the moment,
+and whether it shuts the computer down when they are done.
+`--queue` limits the list to one queue.
+
+### `kaze log`
+
+`kaze log` prints the log of a task, like the log panel of the TUI.
+It takes a job ID, and if you want, the index of a task, as `kaze jobs` shows them.
+
+```bash
+kaze log 3            # the task of job 3 that matters most
+kaze log 3 1          # task 1 of job 3
+kaze log 3 --follow   # follow job 3 until it ends
+```
+
+Without a task, Kazé picks the one you most likely want to read:
+the running task, or else the task that failed or was cancelled, or else the last task that has a log.
+When the job failed, Kazé also prints the reason after the log,
+because a job can fail before its first task, for example when its Python cannot be found.
+
+With `--follow`, Kazé keeps printing the new lines as they come, from one task to the next, until the job ends.
+++ctrl+c++ stops it earlier.
 
 ## Managing jobs
 
 These commands take one or more job IDs, as `kaze jobs` shows them.
+When a command cannot act on one of the jobs, it says why and goes on with the others,
+then ends with an error code, so a script can notice it.
 
 - `kaze cancel 3` cancels a pending or running job. A running job stops at once.
+- `kaze pause 3` pauses the running encode of a job, like `p` in the TUI, and `kaze resume 3` lets it go on.
+    The encoder simply waits, so nothing is lost.
+    These two commands need a Kazé process that runs jobs.
 - `kaze retry 3` makes a failed or cancelled job pending again.
     Tasks that are already done are skipped, so a job that failed during the mux does not encode its tracks again.
 - `kaze continue 3` is like retry, but it keeps the part of the video that x264 or x265 already encoded,
@@ -107,9 +136,9 @@ and creates it if it does not exist yet.
 ```bash
 kaze queue                                            # show all queues
 kaze queue night --concurrency 2 --on-failure continue
-kaze queue night --pause
-kaze queue night --resume
-kaze queue night --delete
+kaze queue pause night                                # pause a queue
+kaze queue resume night                               # resume a paused queue
+kaze queue delete night                               # delete a queue
 ```
 
 `--concurrency` is the number of jobs the queue runs at the same time.
@@ -118,13 +147,22 @@ kaze queue night --delete
 - `continue` goes on with the next job
 
 A queue can only be deleted when it has no jobs, and the default queue cannot be deleted.
+A queue whose name is the same as a subcommand (`pause`, `resume`, `delete`) goes after `--`,
+e.g. `kaze queue -- pause`.
 
 [Queues and the background process](queues.md) has the details.
 
-## Stopping
+## Stopping and shutting down
 
 `kaze stop` stops the Kazé process that runs jobs.
 Its running jobs are cancelled, and the pending ones stay pending until the next `kaze run`, or until you open the TUI.
+
+`kaze shutdown on` asks the Kazé process that runs jobs to shut the computer down once they are done,
+like `/shutdown` in the TUI, and `kaze shutdown off` cancels that plan.
+Without `on` or `off`, it tells you what is planned.
+The command changes a process that is already running,
+so to start jobs with the option on, you use `kaze run --shutdown` instead.
+[Overnight encodes](queues.md#overnight-encodes) explains when the shutdown happens.
 
 ## Starting files
 
@@ -163,3 +201,13 @@ They work without queues or a background process.
 
 Unlike jobs, these three commands do not use `default_python`.
 Without `--python`, they use a venv next to the script or in a parent folder.
+
+## What only the TUI does
+
+A few things have no command, because they are easier on a screen:
+editing a queued job, moving it in its queue, and editors for presets and settings.
+
+From the CLI, you can edit [`settings.toml`](configuration/settings.md) and the [preset files](configuration/presets.md) by hand.
+To change a queued job, export it with `kaze export`, edit the file,
+then replace the old job with `kaze remove` and `kaze add --queue NAME`.
+The new job gets a new ID and goes to the end of its queue.

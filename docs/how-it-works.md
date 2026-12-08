@@ -54,7 +54,7 @@ For each encode task, Kazé starts the worker with your Python and the encoder s
 The worker writes the frames, the encoder reads them,
 and Kazé follows the progress in the output of the encoder.
 Everything the worker and the encoder print goes to the log of the task,
-which you can read in the job details of the TUI.
+which you can read in the job details of the TUI, or print with `kaze log`.
 
 When every track is encoded, the mux task calls mkvmerge with the track files and the other inputs.
 mkvmerge writes to a temporary file that ends in `.muxing`, and Kazé gives it the name of the MKV only when mkvmerge succeeds.

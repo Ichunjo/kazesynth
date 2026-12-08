@@ -80,6 +80,7 @@ A job has one task for each track, plus one for the mux.
 Below the tasks, a panel shows the log of the selected task,
 so moving through the tasks with the arrow keys switches between their logs.
 The log follows new output as long as you stay at the bottom.
+From the command line, [`kaze log`](cli.md#kaze-log) prints the same logs.
 
 When a job waits in a paused queue, the log panel tells you so,
 since that is the most common reason for a job that does not start.
@@ -222,7 +223,7 @@ Kazé asks what to do with them:
 
 - **Keep running in background** closes the TUI and leaves the jobs running.
     You can open the TUI again later,
-    or follow them with `kaze jobs`.
+    or follow them with `kaze jobs` and `kaze log`.
 
 - **Keep running, then shut down** does the same,
     and shuts the computer down once the jobs are done, as `/shutdown` does.

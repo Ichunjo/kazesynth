@@ -14,7 +14,7 @@ The queue named `default` always exists and cannot be deleted.
 Other queues can be deleted once they have no jobs.
 
 Each queue has three settings,
-which you can change in the Queues screen of the TUI (`/queues`) or with `kaze queue`.
+which you can change in the Queues screen of the TUI (`/queues`) or with `kaze queue NAME`.
 
 | Setting     | Meaning                                                            | New queues        |
 | ----------- | ------------------------------------------------------------------ | ----------------- |
@@ -24,7 +24,7 @@ which you can change in the Queues screen of the TUI (`/queues`) or with `kaze q
 
 With `on_failure = "stop"`, a failed job pauses its queue.
 The jobs after it wait, so you can look at the problem before the next job runs into the same one.
-When you are ready, you resume the queue.
+When you are ready, you resume the queue with `kaze queue resume NAME`.
 With `continue`, the queue moves on to the next job. A job that you cancel never pauses its queue.
 
 On top of the queues, the `max_parallel_jobs` [setting](configuration/settings.md) limits the number of jobs that run at the same time over all queues.
@@ -32,8 +32,10 @@ It is useful when several queues share one machine. The default, 0, means no lim
 
 Pausing a queue and pausing a job are different things.
 A paused queue lets its running jobs finish and starts no new ones.
-A paused job (`p` in the TUI) stops sending frames to the encoder, which simply waits,
-and goes on where it left off when you resume it.
+You pause and resume a queue in the Queues screen of the TUI (`/queues`)
+or with `kaze queue pause NAME` and `kaze queue resume NAME`.
+A paused job (`p` in the TUI, or `kaze pause`) stops sending frames to the encoder, which simply waits,
+and goes on where it left off when you resume it (`p` again, or `kaze resume`).
 
 ## The process that runs jobs
 
@@ -80,7 +82,8 @@ Kazé can also shut the computer down when the jobs are done.
 This is a choice for the current batch, not a setting, so that a quick job on another day never turns your computer off by surprise.
 In the TUI, you turn it on or off with `/shutdown`, and the header shows "shuts down when done" while it is on.
 You can also choose **Keep running, then shut down** when you quit.
-From the command line, use `kaze run --shutdown`.
+From the command line, `kaze run --shutdown` starts the jobs with the option on,
+and `kaze shutdown on` or `kaze shutdown off` changes it while they run.
 
 The jobs are done when nothing is running and nothing more can start, so a paused queue counts as done.
 Kazé only shuts down if at least one job has run while the option was on,

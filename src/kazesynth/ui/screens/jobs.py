@@ -374,7 +374,7 @@ class JobDetailScreen(_JobActions):
             return
         self._log_task = index
         log = self.query_one("#log", TaskLog)
-        path = self.kaze.paths.logs / f"job-{self.job_id}" / f"task-{index}.log"
+        path = self.kaze.paths.task_log(self.job_id, index)
         if path.is_file():
             log.show_lines(path.read_text(encoding="utf-8", errors="replace").splitlines())
             return

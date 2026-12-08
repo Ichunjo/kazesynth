@@ -1,4 +1,5 @@
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Sequence
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple, Self
@@ -9,11 +10,12 @@ from rich.text import Text
 
 from .. import envs
 from ..adapters import ADAPTERS
+from ..client import RemoteScheduler
 from ..config import ProjectConfig, Settings, load_presets
-from ..exception import ConfigError
+from ..exception import ConfigError, DaemonError
 from ..jobfile import load_job_file
 from ..jobtemplate import expand, parse_assignments, template_queue
-from ..model import EncoderSettings, JobSpec, State
+from ..model import EncoderSettings, FrameRange, JobSpec, OnFailure, State
 from ..paths import Paths, default_paths
 from ..runner import LogLine, MuxProgress, Progress, RunEvent
 from ..scheduler import JobChanged, JobPaused, QueueChanged, Scheduler, SchedulerEvent, TaskChanged, TaskOutput
@@ -21,7 +23,7 @@ from ..store import Store
 from ..tools import missing_tools
 from ..workerio import WorkerError
 from ..workerpkg import worker_path
-from .console import err, styled_state, warning
+from .console import err, error, styled_state, warning
 
 
 class Context(NamedTuple):
@@ -29,6 +31,18 @@ class Context(NamedTuple):
     settings: Settings
     presets: dict[str, EncoderSettings]
     worker: Path
+
+    def store(self) -> Store:
+        return Store(self.paths.database, ADAPTERS)
+
+    @asynccontextmanager
+    async def job_control(self) -> AsyncGenerator[RemoteScheduler | LocalScheduler]:
+        async with RemoteScheduler(self.paths) as client:
+            if await client.connect(start=False) is not None:
+                yield client
+                return
+        with self.store() as db:
+            yield LocalScheduler(Scheduler(db, self.settings, self.paths, self.worker))
 
     @classmethod
     def get(cls) -> Self:
@@ -40,8 +54,37 @@ class Context(NamedTuple):
             worker=worker_path(paths.cache),
         )
 
-    def store(self) -> Store:
-        return Store(self.paths.database, ADAPTERS)
+
+class LocalScheduler:
+    def __init__(self, scheduler: Scheduler) -> None:
+        self._scheduler = scheduler
+
+    async def add_job(self, spec: JobSpec, queue: str = "default") -> int:
+        return self._scheduler.add_job(spec, queue)
+
+    async def remove_job(self, job_id: int) -> None:
+        self._scheduler.remove_job(job_id)
+
+    async def retry_job(self, job_id: int) -> None:
+        self._scheduler.retry_job(job_id)
+
+    async def continue_job(self, job_id: int) -> None:
+        self._scheduler.continue_job(job_id)
+
+    async def patch_job(self, job_id: int, ranges: Sequence[FrameRange]) -> None:
+        self._scheduler.patch_job(job_id, ranges)
+
+    async def set_queue_paused(self, name: str, *, paused: bool) -> None:
+        self._scheduler.set_queue_paused(name, paused=paused)
+
+    async def update_queue(
+        self,
+        name: str,
+        *,
+        concurrency: int | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> None:
+        self._scheduler.update_queue(name, concurrency=concurrency, on_failure=on_failure)
 
 
 def script_args(items: list[str] | None) -> dict[str, str]:
@@ -93,13 +136,31 @@ def load_template_jobs(context: Context, name: str, values: Sequence[str], queue
     return jobs
 
 
-def queue_jobs(context: Context, jobs: Sequence[LoadedJob]) -> None:
+async def queue_jobs(context: Context, jobs: Sequence[LoadedJob]) -> None:
     """Add jobs to their queues, and print one line for each."""
-    with context.store() as db:
-        scheduler = Scheduler(db, context.settings, context.paths, context.worker)
+    async with context.job_control() as control:
         for job in jobs:
-            job_id = scheduler.add_job(job.spec, job.queue)
+            job_id = await control.add_job(job.spec, job.queue)
             print(f"job {job_id}: {job.spec.name} ({job.source}) added to queue {job.queue}")
+
+
+async def for_each_job(job_ids: Iterable[int], action: Callable[[int], Awaitable[str]]) -> int:
+    """
+    Run ``action`` on each job, and print the line it returns.
+
+    A ValueError is printed, and the other jobs still run.
+    Returns 1 if any job failed, else 0.
+    """
+    code = 0
+    for job_id in job_ids:
+        try:
+            line = await action(job_id)
+        except ValueError as exc:
+            error(str(exc))
+            code = 1
+        else:
+            print(f"job {job_id}: {line}")
+    return code
 
 
 def _warn_missing_tools(context: Context, jobs: Sequence[LoadedJob]) -> None:
@@ -116,6 +177,15 @@ def resolve_python(script: Path, python: Path | None) -> Path:
         raise WorkerError(f"No virtual environment found for {script}. Pass --python.")
     err.print(f"Using {candidates[0].python} ({candidates[0].source})")
     return candidates[0].python
+
+
+async def is_process_running() -> bool:
+    ctx = Context.get()
+    async with RemoteScheduler(ctx.paths) as client:
+        try:
+            return await client.connect(start=False) is not None
+        except DaemonError:  # another version of Kazé: it still runs the jobs
+            return True
 
 
 class Printer:

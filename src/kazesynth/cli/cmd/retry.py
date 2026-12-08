@@ -1,8 +1,7 @@
-from ...scheduler import Scheduler
-from ..helpers import Context
+from ..helpers import Context, for_each_job
 
 
-def retry(job_ids: list[int], /) -> int:
+async def retry(job_ids: list[int], /) -> int:
     """
     Make failed or cancelled jobs pending again.
 
@@ -15,10 +14,10 @@ def retry(job_ids: list[int], /) -> int:
     Args:
         job_ids: IDs of the jobs to retry. `kaze jobs` shows the IDs.
     """
-    ctx = Context.get()
-    with ctx.store() as db:
-        scheduler = Scheduler(db, ctx.settings, ctx.paths, ctx.worker)
-        for job_id in job_ids:
-            scheduler.retry_job(job_id)
-            print(f"job {job_id}: pending (done tasks will be skipped)")
-    return 0
+    async with Context.get().job_control() as control:
+
+        async def retry_one(job_id: int) -> str:
+            await control.retry_job(job_id)
+            return "pending (done tasks will be skipped)"
+
+        return await for_each_job(job_ids, retry_one)

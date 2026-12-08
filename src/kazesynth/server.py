@@ -78,6 +78,8 @@ class JobServer:
         )
         self.last_seen = time.monotonic()
         self._settings = settings
+        self._settings_key = _file_key(paths.settings_file)  # the version of settings.toml in use
+        self._poll_interval = poll_interval
         self._paths = paths
         self._adapters = adapters
         self._forward = on_event or (lambda _: None)
@@ -105,6 +107,8 @@ class JobServer:
         """
         Run the scheduler until nothing can run, or until a client asks to stop.
 
+        Meanwhile, reload ``settings.toml`` when it changes.
+
         With ``grace``, an idle process also waits for its clients to leave, then ``grace`` more seconds.
         When the shutdown is armed and a job has run, an idle process returns at once and shuts the computer down.
         """
@@ -115,15 +119,19 @@ class JobServer:
             return self.client_count > 0 or time.monotonic() - self.last_seen < grace
 
         run = self._run = asyncio.create_task(self.scheduler.run(until_idle=True, keep_alive=keep_alive))
+        watch = asyncio.create_task(self._watch_settings())
         try:
             # A stop request cancels the task. ``wait`` does not raise for that, so the stop ends here quietly.
             await asyncio.wait({run})
         finally:
             # If this coroutine was cancelled (Ctrl+C), cancel the running jobs too, and wait for them.
+            watch.cancel()
             run.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await run
             self._set_awake(False)
+            with contextlib.suppress(asyncio.CancelledError):
+                await watch
 
         # A stop request cancelled the task: the user is there, so the computer stays on.
         if not run.cancelled() and self._shutdown_due():
@@ -237,6 +245,8 @@ class JobServer:
     async def _call(self, op: str, request: Message) -> int | None:
         scheduler = self.scheduler
         match op:
+            case "ping":
+                pass  # the reply comes after the replay of the running jobs (see control.py)
             case "add_job":
                 return scheduler.add_job(self._spec(request), str(request["queue"]))
             case "replace_job":
@@ -268,9 +278,7 @@ class JobServer:
             case "set_shutdown_when_done":
                 self._arm_shutdown(enabled=bool(request["enabled"]))
             case "reload_settings":
-                self._settings = Settings.load(self._paths.settings_file)
-                scheduler.update_settings(self._settings)
-                self._set_awake(self._settings.keep_awake and scheduler.active_count > 0)
+                self._reload_settings()
             case "stop":
                 if self._run is not None:
                     self._run.cancel()
@@ -280,6 +288,31 @@ class JobServer:
 
     def _spec(self, request: Message) -> JobSpec:
         return spec_from_json(str(request["spec"]), self._adapters)
+
+    # Settings
+    async def _watch_settings(self) -> None:
+        while True:
+            await asyncio.sleep(self._poll_interval)
+            self._check_settings()
+
+    def _check_settings(self) -> None:
+        """Reload ``settings.toml`` if it changed since the last load, for example after an edit by hand."""
+        if _file_key(self._paths.settings_file) == self._settings_key:
+            return
+        try:
+            self._reload_settings()
+        except (ConfigError, OSError, ValueError) as error:
+            print(f"settings.toml changed, but the old settings stay: {error}", file=sys.stderr)
+            return
+        print("settings.toml changed: reloaded", file=sys.stderr)
+
+    def _reload_settings(self) -> None:
+        """Read ``settings.toml`` again. On ConfigError, the old settings stay."""
+        # Before the read: a save that happens during the read changes the key again, so it is not missed.
+        self._settings_key = _file_key(self._paths.settings_file)
+        self._settings = Settings.load(self._paths.settings_file)
+        self.scheduler.update_settings(self._settings)
+        self._set_awake(self._settings.keep_awake and self.scheduler.active_count > 0)
 
     # Power
     def _arm_shutdown(self, *, enabled: bool) -> None:
@@ -378,3 +411,11 @@ async def serve_jobs(
                 await server.close()
     finally:
         lock.release()
+
+
+def _file_key(path: Path) -> tuple[int, int] | None:
+    try:
+        stat = path.stat()
+    except OSError:  # missing
+        return None
+    return stat.st_mtime_ns, stat.st_size

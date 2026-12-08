@@ -5,7 +5,7 @@ from cyclopts import Parameter
 from ..helpers import Context, load_template_jobs, queue_jobs
 
 
-def batch(template: str, /, *values: str, queue: Annotated[str | None, Parameter(metavar="NAME")] = None) -> int:
+async def batch(template: str, /, *values: str, queue: Annotated[str | None, Parameter(metavar="NAME")] = None) -> int:
     """
     Add the jobs of a job template to a queue.
 
@@ -25,5 +25,6 @@ def batch(template: str, /, *values: str, queue: Annotated[str | None, Parameter
         queue: Queue for the jobs. Default: the queue of the template, then the default queue.
     """
     ctx = Context.get()
-    queue_jobs(ctx, load_template_jobs(ctx, template, values, queue))
+    jobs = load_template_jobs(ctx, template, values, queue)
+    await queue_jobs(ctx, jobs)
     return 0

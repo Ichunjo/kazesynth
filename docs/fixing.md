@@ -78,7 +78,7 @@ Ranges can be separated by spaces or commas.
 
 Each range grows to the IDR frames around it,
 because the new frames must fit cleanly between the old ones.
-The task log shows which frames Kazé actually encodes again.
+The task log, in the job details of the TUI or with `kaze log`, shows which frames Kazé actually encodes again.
 The video only changes when the whole patch succeeds, so a failed patch leaves the file as it was,
 and retry or continue runs the patch again.
 

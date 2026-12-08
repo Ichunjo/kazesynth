@@ -1,8 +1,7 @@
-from ...scheduler import Scheduler
-from ..helpers import Context
+from ..helpers import Context, for_each_job
 
 
-def continue_(job_ids: list[int], /) -> int:
+async def continue_(job_ids: list[int], /) -> int:
     """
     Like retry, but keep the video already encoded.
 
@@ -17,10 +16,10 @@ def continue_(job_ids: list[int], /) -> int:
     Args:
         job_ids: IDs of the jobs to continue. `kaze jobs` shows the IDs.
     """
-    ctx = Context.get()
-    with ctx.store() as db:
-        scheduler = Scheduler(db, ctx.settings, ctx.paths, ctx.worker)
-        for job_id in job_ids:
-            scheduler.continue_job(job_id)
-            print(f"job {job_id}: pending (stopped video encodes continue from their partial output)")
-    return 0
+    async with Context.get().job_control() as control:
+
+        async def continue_one(job_id: int) -> str:
+            await control.continue_job(job_id)
+            return "pending (stopped video encodes continue from their partial output)"
+
+        return await for_each_job(job_ids, continue_one)

@@ -13,6 +13,9 @@ Messages are JSON objects, one per line:
 - Event, pushed to every client: ``{"event": {...}}``.
   Most events come from the scheduler. ``ShutdownChanged`` comes from the process itself.
 
+After the hello reply, the server sends the events that describe the running jobs and the shutdown.
+It answers requests only after that, so the reply to ``{"op": "ping"}`` tells a client it has the whole state.
+
 Fields are trusted after the hello, which checks ``CONTROL_VERSION``.
 """
 
@@ -29,7 +32,7 @@ from .scheduler import JobChanged, JobPaused, QueueChanged, SchedulerEvent, Task
 
 type Message = dict[str, Any]
 
-CONTROL_VERSION: Final = 3
+CONTROL_VERSION: Final = 4
 """Bump when a message or an event changes shape."""
 
 HOST: Final = "127.0.0.1"
