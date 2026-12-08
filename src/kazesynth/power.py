@@ -5,6 +5,7 @@ Only the process that runs jobs calls it.
 """
 
 import ctypes
+import logging
 import os
 import subprocess
 import sys
@@ -18,6 +19,7 @@ SHUTDOWN_UNSUPPORTED: Final = "Kazé can shut the computer down on Windows and L
 ES_CONTINUOUS: Final = 0x80000000
 ES_SYSTEM_REQUIRED: Final = 0x00000001
 
+logger: Final = logging.getLogger(__name__)
 _inhibitor: subprocess.Popen[bytes] | None = None
 """The child process that keeps macOS or Linux awake, while it runs."""
 
@@ -44,7 +46,7 @@ def hold_awake() -> None:
             stderr=subprocess.DEVNULL,
         )
     except OSError as error:
-        print(f"Cannot keep the computer awake: {error}", file=sys.stderr)
+        logger.warning("Cannot keep the computer awake: %s", error)
 
 
 def release_awake() -> None:

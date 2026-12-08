@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import io
+import logging
 import re
 import tomllib
 from collections.abc import Mapping, Sequence
@@ -8,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from rich.console import Console
 
 import kazesynth.cli.cmd.log as log_command
 import kazesynth.cli.cmd.queue as queue_command
@@ -18,6 +21,7 @@ from kazesynth.cli.cmd.add import add
 from kazesynth.cli.cmd.jobs import jobs as list_jobs
 from kazesynth.cli.cmd.pause import pause, resume
 from kazesynth.cli.cmd.retry import retry
+from kazesynth.cli.helpers import Printer
 from kazesynth.config import PRESET_KEYS, PROJECT_TEMPLATE, ProjectConfig
 from kazesynth.jobfile import JOB_KEYS, MUX_INPUT_KEYS, MUX_KEYS, TEMPLATE, TRACK_KEYS, load_job_file
 from kazesynth.jobtemplate import expand, template_queue
@@ -339,6 +343,27 @@ def test_run_shuts_down_when_done(
     assert main(["run", "--shutdown", "movie.toml"]) == 0
     assert fake_power.calls[-1] == "shutdown"
     assert "The computer shuts down in 60 seconds" in capsys.readouterr().err
+
+
+def test_printer_shows_log_records_with_their_time() -> None:
+    output = io.StringIO()
+    console = Console(file=output, width=200)
+    logger = logging.getLogger("kazesynth.server")
+    root = logging.getLogger()
+    level, handlers = root.level, list(root.handlers)
+
+    with Printer(timestamps=True, console=console):
+        logger.info("settings.toml changed: reloaded")
+        logger.warning("the old settings stay")
+        logger.debug("not shown")
+    logger.warning("not shown either: the printer is closed")
+
+    lines = output.getvalue().splitlines()
+    time = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d"
+    assert len(lines) == 2
+    assert re.fullmatch(f"{time} settings.toml changed: reloaded", lines[0])
+    assert re.fullmatch(f"{time} warning: the old settings stay", lines[1])
+    assert (root.level, root.handlers) == (level, handlers)
 
 
 def test_run_shutdown_needs_a_job_and_a_platform(capsys: pytest.CaptureFixture[str], fake_power: PowerRecorder) -> None:

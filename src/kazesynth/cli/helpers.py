@@ -1,8 +1,9 @@
+import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import NamedTuple, Self
+from typing import NamedTuple, Self, override
 
 from rich.console import Console, Group
 from rich.live import Live
@@ -188,19 +189,51 @@ async def is_process_running() -> bool:
             return True
 
 
+class _PrinterHandler(logging.Handler):
+    """Sends log records to a Printer: they get its timestamps, and print above its progress lines."""
+
+    def __init__(self, printer: Printer) -> None:
+        super().__init__()
+        self._printer = printer
+
+    @override
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            text = Text(self.format(record))
+            if record.levelno >= logging.ERROR:
+                text = Text.assemble(("error:", "bold red"), " ", text)
+            elif record.levelno >= logging.WARNING:
+                text = Text.assemble(("warning:", "yellow"), " ", text)
+            self._printer.line(text)
+        except Exception:  # ruff: ignore[blind-except] - the logging way: report the failure, do not raise
+            self.handleError(record)
+
+
 class Printer:
-    """Prints runner and scheduler events to stderr."""
+    """
+    Prints runner and scheduler events to stderr.
+    Inside ``with``, it also prints the log records of the process, from level INFO.
+    """
 
     def __init__(self, *, timestamps: bool = False, console: Console = err) -> None:
         self._console = console
         self._timestamps = timestamps
         self._progress: dict[str, Text] = {}  # the last progress line of each running task, by label
         self._live: Live | None = None
+        self._handler = _PrinterHandler(self)
+        self._root_level = logging.WARNING  # the level of the root logger before __enter__
 
     def __enter__(self) -> Self:
+        root = logging.getLogger()
+        self._root_level = root.level
+        root.addHandler(self._handler)
+        root.setLevel(logging.INFO)
         return self
 
     def __exit__(self, *_: object) -> None:
+        root = logging.getLogger()
+        root.removeHandler(self._handler)
+        root.setLevel(self._root_level)
         self._progress.clear()
         self._stop_live()
 

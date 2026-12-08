@@ -7,6 +7,7 @@ The subprocess side (``kaze daemon``, ``kaze run --background``, ``kaze stop``) 
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from pathlib import Path
 
@@ -307,46 +308,53 @@ async def test_a_bug_in_on_event_during_the_replay_is_raised(host: Paths) -> Non
     await client.close()
 
 
-def test_settings_reload_when_the_file_changes(paths: Paths, worker: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_settings_reload_when_the_file_changes(paths: Paths, worker: Path, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
+
+    def logged() -> str:
+        text = caplog.text
+        caplog.clear()
+        return text
+
     with Store(paths.database, FAKES) as store:
         server = JobServer(store, Settings(), paths, worker, adapters=FAKES)
         server._check_settings()
-        assert capsys.readouterr().err == "", "no file yet: nothing changed"
+        assert logged() == "", "no file yet: nothing changed"
 
         Settings(max_parallel_jobs=2).save(paths.settings_file)
         server._check_settings()
         assert server._settings.max_parallel_jobs == 2
         assert server.scheduler._settings.max_parallel_jobs == 2
-        assert "settings.toml changed: reloaded" in capsys.readouterr().err
+        assert "settings.toml changed: reloaded" in logged()
         server._check_settings()
-        assert capsys.readouterr().err == "", "no change since the last load"
+        assert logged() == "", "no change since the last load"
 
         # A broken file keeps the old settings, and the error is shown once.
         paths.settings_file.write_text("max_parallel_jobs = ", encoding="utf-8")
         server._check_settings()
         server._check_settings()
-        assert capsys.readouterr().err.count("the old settings stay") == 1
+        assert logged().count("the old settings stay") == 1
         assert server._settings.max_parallel_jobs == 2
 
         paths.settings_file.write_bytes(b"default_python = 'D:/Vid\xe9os/python.exe'\n")  # not UTF-8
         server._check_settings()
-        assert "the old settings stay" in capsys.readouterr().err
+        assert "the old settings stay" in logged()
         assert server._settings.max_parallel_jobs == 2
 
         # A reload request (the TUI saves) and the watcher share the version of the file.
         Settings(max_parallel_jobs=3).save(paths.settings_file)
         server._reload_settings()
         server._check_settings()
-        assert capsys.readouterr().err == ""
+        assert logged() == ""
         assert server._settings.max_parallel_jobs == 3
 
 
-async def test_the_host_watches_settings(host: Paths, capsys: pytest.CaptureFixture[str]) -> None:
+async def test_the_host_watches_settings(host: Paths, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
     Settings(max_parallel_jobs=2).save(host.settings_file)
-    output = ""
     async with asyncio.timeout(10):
-        while "settings.toml changed: reloaded" not in output:
-            output += capsys.readouterr().err
+        # ruff: ignore[async-busy-wait] - the log has no event to wait on
+        while "settings.toml changed: reloaded" not in caplog.messages:
             await asyncio.sleep(0.01)
 
 

@@ -9,10 +9,10 @@ They read job lists from the store.
 import asyncio
 import contextlib
 import hmac
+import logging
 import os
 import secrets
 import subprocess
-import sys
 import time
 import traceback
 from collections.abc import Callable, Mapping, Sequence
@@ -50,6 +50,8 @@ WRITE_BUFFER_LIMIT: Final = 4 << 20
 
 LOCK_WAIT: Final = 5.0
 """How long ``kaze daemon`` waits for the lock. A previous daemon may be exiting."""
+
+logger: Final = logging.getLogger(__name__)
 
 
 class JobServer:
@@ -235,9 +237,9 @@ class JobServer:
             value = await self._call(str(request.get("op")), request)
         except (ValueError, ConfigError) as error:
             return {"reply": reply_id, "error": str(error)}
-        except Exception:  # ruff: ignore[blind-except] - a bug in one request must not stop the jobs
+        except Exception:  # a bug in one request must not stop the jobs
             details = traceback.format_exc()
-            print(f"Unexpected error in request {request.get('op')!r}:\n{details}", file=sys.stderr)
+            logger.exception("Unexpected error in request %r", request.get("op"))
             return {"reply": reply_id, "error": f"Unexpected error:\n{details}"}
 
         return {"reply": reply_id, "value": value}
@@ -302,9 +304,9 @@ class JobServer:
         try:
             self._reload_settings()
         except (ConfigError, OSError, ValueError) as error:
-            print(f"settings.toml changed, but the old settings stay: {error}", file=sys.stderr)
+            logger.warning("settings.toml changed, but the old settings stay: %s", error)
             return
-        print("settings.toml changed: reloaded", file=sys.stderr)
+        logger.info("settings.toml changed: reloaded")
 
     def _reload_settings(self) -> None:
         """Read ``settings.toml`` again. On ConfigError, the old settings stay."""
@@ -333,14 +335,14 @@ class JobServer:
         try:
             power.shut_down()
         except (OSError, subprocess.CalledProcessError) as error:
-            print(f"All jobs are done, but the computer cannot shut down: {error}", file=sys.stderr)
+            logger.error("All jobs are done, but the computer cannot shut down: %s", error)
             self._set_shutdown(Shutdown.OFF)
             return
 
-        print(
-            f"All jobs are done. The computer shuts down in {power.SHUTDOWN_DELAY} seconds. "
-            f"`{power.cancel_command()}` cancels it.",
-            file=sys.stderr,
+        logger.info(
+            "All jobs are done. The computer shuts down in %d seconds. `%s` cancels it.",
+            power.SHUTDOWN_DELAY,
+            power.cancel_command(),
         )
         self._set_shutdown(Shutdown.STARTED)
 

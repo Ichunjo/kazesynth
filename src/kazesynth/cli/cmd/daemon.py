@@ -24,17 +24,18 @@ async def daemon(*, grace: float = 10.0) -> int:
         if not isinstance(event, TaskOutput):  # progress and tool output are in the task logs
             printer.scheduler_event(event)
 
-    printer.line(f"=== started (pid {os.getpid()})")
-    try:
-        await serve_jobs(
-            ctx.paths,
-            ctx.settings,
-            ctx.worker,
-            background=True,
-            grace=grace,
-            on_event=log,
-            lock_wait=LOCK_WAIT,
-        )
-    finally:
-        printer.line(f"=== stopped (pid {os.getpid()})")
+    with printer:
+        printer.line(f"=== started (pid {os.getpid()})")
+        try:
+            await serve_jobs(
+                ctx.paths,
+                ctx.settings,
+                ctx.worker,
+                background=True,
+                grace=grace,
+                on_event=log,
+                lock_wait=LOCK_WAIT,
+            )
+        finally:
+            printer.line(f"=== stopped (pid {os.getpid()})")
     return 0
