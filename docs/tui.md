@@ -26,7 +26,7 @@ You can run a command from that list with ++enter++, or press `/` anywhere to op
 | `/new`      | New job from a script                         |
 | `/import`   | Add a job file (TOML)                         |
 | `/batch`    | Add jobs from a project job template          |
-| `/queues`   | Pause, concurrency and failure behavior       |
+| `/queues`   | Manage queues behavior                        |
 | `/presets`  | Encoder presets                               |
 | `/settings` | Settings                                      |
 | `/shutdown` | Shut down the computer when all jobs are done |
