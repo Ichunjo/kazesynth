@@ -6,7 +6,7 @@ import pytest
 
 from kazesynth.adapters import OptionValue
 from kazesynth.config import ConfigError, ProjectConfig, Settings, load_presets, parse_option_value
-from kazesynth.model import EncoderSettings, OnFailure
+from kazesynth.model import EncoderSettings, OnDone, OnFailure
 
 
 def test_missing_settings_file_gives_defaults(tmp_path: Path) -> None:
@@ -16,7 +16,8 @@ def test_missing_settings_file_gives_defaults(tmp_path: Path) -> None:
 def test_settings(tmp_path: Path) -> None:
     path = tmp_path / "settings.toml"
     path.write_text(
-        'theme = "nord"\ndefault_python = "C:/vs/python.exe"\non_failure = "continue"\nmax_parallel_jobs = 2\n'
+        'theme = "nord"\ndefault_python = "C:/vs/python.exe"\non_failure = "continue"\non_done = "paused"\n'
+        "max_parallel_jobs = 2\n"
         'keep_awake = false\n[tools]\nx265 = "D:/x265.exe"\n',
         encoding="utf-8",
     )
@@ -24,6 +25,7 @@ def test_settings(tmp_path: Path) -> None:
     assert settings.theme == "nord"
     assert settings.default_python == Path("C:/vs/python.exe")
     assert settings.on_failure is OnFailure.CONTINUE
+    assert settings.on_done is OnDone.PAUSED
     assert settings.max_parallel_jobs == 2
     assert not settings.keep_awake
     assert settings.tools == {"x265": "D:/x265.exe"}
@@ -31,7 +33,15 @@ def test_settings(tmp_path: Path) -> None:
 
 def test_settings_survive_a_save(tmp_path: Path) -> None:
     path = tmp_path / "settings.toml"
-    changed = Settings(Path("C:/vs/python.exe"), OnFailure.CONTINUE, 2, {"x265": "D:/x.exe"}, "nord", keep_awake=False)
+    changed = Settings(
+        default_python=Path("C:/vs/python.exe"),
+        on_failure=OnFailure.CONTINUE,
+        on_done=OnDone.PAUSED,
+        max_parallel_jobs=2,
+        tools={"x265": "D:/x.exe"},
+        theme="nord",
+        keep_awake=False,
+    )
     for settings in (Settings(), changed):
         settings.save(path)
         assert Settings.load(path) == settings
@@ -41,6 +51,7 @@ def test_settings_survive_a_save(tmp_path: Path) -> None:
     ("text", "message"),
     [
         ('on_failure = "explode"', "on_failure"),
+        ('on_done = "sleeping"', "on_done"),
         ("max_parallel_jobs = true", "max_parallel_jobs"),
         ("theme = 3", "theme"),
         ('keep_awake = "yes"', "keep_awake"),

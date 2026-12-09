@@ -29,7 +29,7 @@ from kazesynth.control import (
 )
 from kazesynth.exception import AlreadyRunningError, DaemonError
 from kazesynth.lock import InstanceLock
-from kazesynth.model import FrameRange, OnFailure, Shutdown, State
+from kazesynth.model import FrameRange, OnDone, OnFailure, Shutdown, State
 from kazesynth.paths import Paths
 from kazesynth.scheduler import CLOSED_REASON, JobChanged, JobPaused, QueueChanged, TaskChanged
 from kazesynth.server import JobServer, serve_jobs
@@ -59,14 +59,14 @@ async def test_requests_and_events(host: Paths, tmp_path: Path) -> None:
         await client.patch_job(job_id, [FrameRange(9, 5)])
     with pytest.raises(ValueError, match="its video is not encoded yet"):
         await client.patch_job(job_id, [FrameRange(5, 9)])
-    await client.update_queue("default", concurrency=2, on_failure=OnFailure.CONTINUE)
+    await client.update_queue("default", concurrency=2, on_failure=OnFailure.CONTINUE, on_done=OnDone.PAUSED)
     await client.remove_job(job_id)
 
     with Store(host.database, FAKES) as store:
         assert store.get_job(job_id) is None
         queue = store.get_queue("default")
         assert queue is not None
-        assert (queue.concurrency, queue.on_failure) == (2, OnFailure.CONTINUE)
+        assert (queue.concurrency, queue.on_failure, queue.on_done) == (2, OnFailure.CONTINUE, OnDone.PAUSED)
     await client.close()
     with pytest.raises(DaemonError, match="Not connected"):
         await client.retry_job(job_id)

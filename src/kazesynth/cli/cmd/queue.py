@@ -1,7 +1,7 @@
 from cyclopts import App
 from rich.text import Text
 
-from ...model import OnFailure, QueueRecord
+from ...model import OnDone, OnFailure, QueueRecord
 from ..console import out, styled_state
 from ..helpers import Context
 
@@ -15,6 +15,7 @@ async def show(
     *,
     concurrency: int | None = None,
     on_failure: OnFailure | None = None,
+    on_done: OnDone | None = None,
 ) -> int:
     """
     Show queues, or change one queue.
@@ -22,6 +23,7 @@ async def show(
     ```bash
     kaze queue      # show all queues
     kaze queue night --concurrency 2 --on-failure continue
+    kaze queue night --on-done paused
     ```
 
     Args:
@@ -29,15 +31,16 @@ async def show(
             A queue named like a subcommand (`pause`, `resume`, `delete`) goes after `--`: `kaze queue -- pause`.
         concurrency: Number of jobs the queue runs at the same time.
         on_failure: What the queue does after a job fails.
+        on_done: The state of the queue after its last job ends.
     """
     ctx = Context.get()
     if name is not None:
         with ctx.store() as db:
-            db.ensure_queue(name, on_failure=ctx.settings.on_failure)
-        if concurrency is not None or on_failure is not None:
+            db.ensure_queue(name, on_failure=ctx.settings.on_failure, on_done=ctx.settings.on_done)
+        if concurrency is not None or on_failure is not None or on_done is not None:
             # The process that runs jobs applies the change at once. A wrong value fails before any change.
             async with ctx.job_control() as control:
-                await control.update_queue(name, concurrency=concurrency, on_failure=on_failure)
+                await control.update_queue(name, concurrency=concurrency, on_failure=on_failure, on_done=on_done)
 
     with ctx.store() as db:
         queues = db.list_queues()
@@ -100,7 +103,7 @@ def delete(name: str, /) -> int:
 async def _set_paused(name: str, *, paused: bool) -> None:
     ctx = Context.get()
     with ctx.store() as db:
-        db.ensure_queue(name, on_failure=ctx.settings.on_failure)
+        db.ensure_queue(name, on_failure=ctx.settings.on_failure, on_done=ctx.settings.on_done)
 
     # The process that runs jobs applies the change at once.
     async with ctx.job_control() as control:
@@ -115,5 +118,5 @@ async def _set_paused(name: str, *, paused: bool) -> None:
 
 def _print(queue: QueueRecord) -> None:
     state = styled_state("paused" if queue.paused else "running")
-    details = f", concurrency {queue.concurrency}, on failure: {queue.on_failure}"
+    details = f", concurrency {queue.concurrency}, on failure: {queue.on_failure}, on done: {queue.on_done}"
     out.print(Text.assemble(f"{queue.name}: ", state, details))

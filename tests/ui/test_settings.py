@@ -9,6 +9,7 @@ from pathlib import Path
 from textual.widgets import Checkbox, DataTable, Input, Select
 
 from kazesynth.config import Settings
+from kazesynth.model import OnDone
 from kazesynth.paths import Paths
 from kazesynth.ui.dialogs import ConfirmDialog, PromptDialog
 from kazesynth.ui.screens.settings import SettingsScreen
@@ -45,6 +46,19 @@ async def test_settings_save_keep_awake(paths: Paths, worker: Path) -> None:
         await wait_for(pilot, lambda: not app.settings.keep_awake)
     data = tomllib.loads(app.paths.settings_file.read_text(encoding="utf-8"))
     assert data["keep_awake"] is False
+
+
+async def test_settings_save_on_done(paths: Paths, worker: Path) -> None:
+    app = make_app(paths, worker)
+
+    async with app.run_test(size=SIZE) as pilot:
+        app.action_show_settings()
+        await pilot.pause()
+        app.screen.query_one("#on-done", Select).value = "paused"
+        await pilot.press("ctrl+s")
+        await wait_for(pilot, lambda: app.settings.on_done is OnDone.PAUSED)
+    data = tomllib.loads(app.paths.settings_file.read_text(encoding="utf-8"))
+    assert data["on_done"] == "paused"
 
 
 async def test_settings_save_error_does_not_close_the_app(paths: Paths, worker: Path) -> None:

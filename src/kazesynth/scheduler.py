@@ -16,7 +16,7 @@ from .adapters import ADAPTERS, Adapter, mkvmerge
 from .annexb import Codec
 from .config import Settings
 from .exception import TaskFailedError
-from .model import FrameRange, JobRecord, JobSpec, OnFailure, QueueRecord, State, TaskKind, TrackSpec
+from .model import FrameRange, JobRecord, JobSpec, OnDone, OnFailure, QueueRecord, State, TaskKind, TrackSpec
 from .paths import Paths
 from .runner import EncodeResult, EncodeRun, EncodeSpec, LogLine, MuxRun, RunEvent, Status
 from .store import Store
@@ -131,7 +131,7 @@ class Scheduler:
 
     # Public API
     def add_job(self, spec: JobSpec, queue: str = "default") -> int:
-        self._store.ensure_queue(queue, on_failure=self._settings.on_failure)
+        self._ensure_queue(queue)
         job_id = self._store.add_job(queue, spec, self._task_rows(spec))
         self._on_event(JobChanged(job_id, State.PENDING))
         self._wake.set()
@@ -143,7 +143,7 @@ class Scheduler:
             raise ValueError(f"Job {job_id} is running; cancel it before editing")
         if self._store.get_job(job_id) is None:
             raise ValueError(f"Job {job_id} does not exist")
-        self._store.ensure_queue(queue, on_failure=self._settings.on_failure)
+        self._ensure_queue(queue)
         self._store.update_job(job_id, queue, spec, self._task_rows(spec))
         self._on_event(JobChanged(job_id, State.PENDING))
         self._wake.set()
@@ -259,8 +259,15 @@ class Scheduler:
         self._emit_queue(name)
         self._wake.set()
 
-    def update_queue(self, name: str, *, concurrency: int | None = None, on_failure: OnFailure | None = None) -> None:
-        self._store.update_queue(name, concurrency=concurrency, on_failure=on_failure)
+    def update_queue(
+        self,
+        name: str,
+        *,
+        concurrency: int | None = None,
+        on_failure: OnFailure | None = None,
+        on_done: OnDone | None = None,
+    ) -> None:
+        self._store.update_queue(name, concurrency=concurrency, on_failure=on_failure, on_done=on_done)
         self._emit_queue(name)
         self._wake.set()
 
@@ -317,6 +324,9 @@ class Scheduler:
                 active.task = asyncio.create_task(self._run_job(active), name=f"job-{job.id}")
                 in_queue += 1
 
+    def _ensure_queue(self, name: str) -> None:
+        self._store.ensure_queue(name, on_failure=self._settings.on_failure, on_done=self._settings.on_done)
+
     def _task_rows(self, spec: JobSpec) -> list[tuple[TaskKind, str]]:
         return [(task.kind, task.label) for task in plan_tasks(spec, self._adapters)]
 
@@ -347,8 +357,17 @@ class Scheduler:
         self._set_job(job.id, state, reason)
 
         queue = self._store.get_queue(job.queue)
-        if state == State.FAILED and queue is not None and queue.on_failure is OnFailure.STOP:
+        if queue is not None and not queue.paused and self._pauses_after(queue, state):
             self.set_queue_paused(job.queue, paused=True)
+
+    def _pauses_after(self, queue: QueueRecord, state: State) -> bool:
+        # Pauses after a failure with ``on_failure = stop`` and after its last job with ``on_done = paused``
+        if state == State.FAILED and queue.on_failure is OnFailure.STOP:
+            return True
+        if queue.on_done is not OnDone.PAUSED:
+            return False
+        running = any(active.job.queue == queue.name for active in self._active.values())
+        return not running and not self._store.pending_jobs(queue.name)
 
     def _set_job(self, job_id: int, state: State, reason: str | None = None) -> None:
         self._store.set_job_state(job_id, state, reason)

@@ -13,7 +13,7 @@ import tomlkit
 
 from .adapters import OptionValue
 from .exception import ConfigError
-from .model import EncoderSettings, OnFailure, TrackMeta
+from .model import EncoderSettings, OnDone, OnFailure, TrackMeta
 
 
 class Table:
@@ -188,12 +188,13 @@ def parse_option_value(text: str) -> OptionValue:
     return number if str(number) == text else text
 
 
-SETTINGS_KEYS = {"theme", "default_python", "on_failure", "max_parallel_jobs", "keep_awake", "tools"}
+SETTINGS_KEYS = {"theme", "default_python", "on_failure", "on_done", "max_parallel_jobs", "keep_awake", "tools"}
 
 
 class Settings(NamedTuple):
     default_python: Path | None = None
     on_failure: OnFailure = OnFailure.STOP
+    on_done: OnDone = OnDone.RUNNING
     max_parallel_jobs: int = 0
     tools: Mapping[str, str] = {}
     theme: str | None = None
@@ -213,6 +214,7 @@ class Settings(NamedTuple):
     def save(self, path: Path) -> None:
         data: dict[str, TomlValue] = {
             "on_failure": str(self.on_failure),
+            "on_done": str(self.on_done),
             "max_parallel_jobs": self.max_parallel_jobs,
             "keep_awake": self.keep_awake,
         }
@@ -240,10 +242,15 @@ class Settings(NamedTuple):
             on_failure = OnFailure(table.string_or_none("on_failure") or OnFailure.STOP)
         except ValueError:
             raise ConfigError(f"{path}: `on_failure` must be one of {', '.join(OnFailure)}") from None
+        try:
+            on_done = OnDone(table.string_or_none("on_done") or OnDone.RUNNING)
+        except ValueError:
+            raise ConfigError(f"{path}: `on_done` must be one of {', '.join(OnDone)}") from None
 
         return cls(
             default_python=Path(default_python) if default_python else None,
             on_failure=on_failure,
+            on_done=on_done,
             max_parallel_jobs=table.integer("max_parallel_jobs", 0),
             tools=table.str_dict("tools"),
             theme=table.string_or_none("theme"),

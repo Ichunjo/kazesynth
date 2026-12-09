@@ -586,17 +586,19 @@ def test_commands_that_need_a_process(capsys: pytest.CaptureFixture[str]) -> Non
 
 
 def test_queue_options_without_a_process(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["queue", "night", "--concurrency", "2", "--on-failure", "continue"]) == 0
-    assert capsys.readouterr().out == "night: running, concurrency 2, on failure: continue\n"
+    details = "concurrency 2, on failure: continue, on done: paused"
+    argv = ["queue", "night", "--concurrency", "2", "--on-failure", "continue", "--on-done", "paused"]
+    assert main(argv) == 0
+    assert capsys.readouterr().out == f"night: running, {details}\n"
     assert main(["queue", "pause", "night"]) == 0
-    assert capsys.readouterr().out == "night: paused, concurrency 2, on failure: continue\n"
+    assert capsys.readouterr().out == f"night: paused, {details}\n"
 
     assert main(["queue", "night", "--concurrency", "0"]) == 1
     assert "concurrency must be at least 1" in capsys.readouterr().err
     assert main(["queue", "night"]) == 0
-    assert capsys.readouterr().out == "night: paused, concurrency 2, on failure: continue\n", "nothing changed"
+    assert capsys.readouterr().out == f"night: paused, {details}\n", "nothing changed"
     assert main(["queue", "resume", "night"]) == 0
-    assert capsys.readouterr().out == "night: running, concurrency 2, on failure: continue\n"
+    assert capsys.readouterr().out == f"night: running, {details}\n"
 
 
 def test_remove_counts_unknown_jobs_as_failures(capsys: pytest.CaptureFixture[str]) -> None:
@@ -651,7 +653,7 @@ async def test_add_and_queue_go_through_the_process(
 
     # Only the process that runs jobs sends these events.
     assert await queue_command.pause("night") == 0
-    assert capsys.readouterr().out == "night: paused, concurrency 1, on failure: stop\n"
+    assert capsys.readouterr().out == "night: paused, concurrency 1, on failure: stop, on done: running\n"
     await recorder.wait_until(
         lambda: any(isinstance(e, QueueChanged) and e.queue.name == "night" and e.queue.paused for e in recorder.events)
     )

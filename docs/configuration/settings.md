@@ -42,6 +42,7 @@ Kazé then uses `$KAZE_HOME/config` as `<config>`, and keeps its data, cache and
 | `theme`             | `catppuccin-frappe` | The Textual theme of the TUI.                                           |
 | `default_python`    | none                | The interpreter for scripts where Kazé finds no other.                  |
 | `on_failure`        | `"stop"`            | What new queues do after a failed job, `"stop"` or `"continue"`.        |
+| `on_done`           | `"running"`         | The state of new queues after the last job, `"paused"` or `"running"`.  |
 | `max_parallel_jobs` | `0`                 | The most jobs that run at the same time over all queues. 0 is no limit. |
 | `keep_awake`        | `true`              | Keep the computer awake while jobs run.                                 |
 | `tools`             | none                | The `[tools]` table, with the executable of each tool.                  |
@@ -50,6 +51,7 @@ Kazé then uses `$KAZE_HOME/config` as `<config>`, and keeps its data, cache and
 theme = "catppuccin-frappe"
 default_python = "C:/Python/Python313/python.exe"
 on_failure = "stop"
+on_done = "running"
 max_parallel_jobs = 1
 
 [tools]
@@ -61,9 +63,9 @@ qaac = "D:/tools/qaac64.exe"
 A venv near the script, or the interpreter that last worked for its folder, comes first.
 If you work without virtual environments, this is the one key you will want to set.
 
-`on_failure` only applies to queues created after you change it.
-Each existing queue keeps its own value, which you change with `kaze queue NAME` or in the Queues screen.
-[Queues](../queues.md) explains both choices.
+`on_failure` and `on_done` only apply to queues created after you change them.
+Each existing queue keeps its own values, which you change in the Queues screen or with `kaze queue NAME`.
+[Queues](../queues.md) explains the choices.
 
 `keep_awake` stops the computer from going to sleep after a time without use while a job runs.
 The screen can still turn off.

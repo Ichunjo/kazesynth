@@ -35,6 +35,14 @@ class OnFailure(StrEnum):
     CONTINUE = "continue"
 
 
+class OnDone(StrEnum):
+    """The state of a queue after its last job ends."""
+
+    PAUSED = "paused"
+    """The queue pauses, so jobs added later wait until you resume it."""
+    RUNNING = "running"
+
+
 class Shutdown(StrEnum):
     """Whether the process that runs jobs shuts the computer down when they are done."""
 
@@ -150,4 +158,5 @@ class QueueRecord(NamedTuple):
     name: str
     concurrency: int
     on_failure: OnFailure
+    on_done: OnDone
     paused: bool

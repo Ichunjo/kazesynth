@@ -17,7 +17,7 @@ from ..control import ControlEvent
 from ..exception import ConfigError
 from ..jobfile import load_job_file
 from ..jobtemplate import expand, parse_assignments, template_queue
-from ..model import EncoderSettings, FrameRange, JobSpec, OnFailure, State
+from ..model import EncoderSettings, FrameRange, JobSpec, OnDone, OnFailure, State
 from ..paths import Paths, default_paths
 from ..runner import LogLine, MuxProgress, Progress, RunEvent
 from ..scheduler import JobChanged, JobPaused, QueueChanged, Scheduler, SchedulerEvent, TaskChanged, TaskOutput
@@ -85,8 +85,9 @@ class LocalScheduler:
         *,
         concurrency: int | None = None,
         on_failure: OnFailure | None = None,
+        on_done: OnDone | None = None,
     ) -> None:
-        self._scheduler.update_queue(name, concurrency=concurrency, on_failure=on_failure)
+        self._scheduler.update_queue(name, concurrency=concurrency, on_failure=on_failure, on_done=on_done)
 
 
 def script_args(items: list[str] | None) -> dict[str, str]:

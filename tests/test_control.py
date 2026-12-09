@@ -19,7 +19,7 @@ from kazesynth.control import (
     remove_info,
     write_info,
 )
-from kazesynth.model import OnFailure, QueueRecord, Shutdown, State
+from kazesynth.model import OnDone, OnFailure, QueueRecord, Shutdown, State
 from kazesynth.runner import LogLine, MuxProgress, Progress
 from kazesynth.scheduler import JobChanged, JobPaused, QueueChanged, TaskChanged, TaskOutput
 
@@ -41,7 +41,7 @@ EVENTS: list[ControlEvent] = [
     ),
     TaskOutput(3, 2, MuxProgress(54)),
     TaskOutput(3, 0, LogLine("encoder", "x265 [info]: é \t tab")),
-    QueueChanged(QueueRecord("night", 2, OnFailure.CONTINUE, paused=True)),
+    QueueChanged(QueueRecord("night", 2, OnFailure.CONTINUE, OnDone.PAUSED, paused=True)),
     JobPaused(4, paused=True),
     JobPaused(4, paused=False),
     ShutdownChanged(Shutdown.ARMED),

@@ -5,6 +5,7 @@
 theme = "catppuccin-frappe"                  # A Textual theme for the TUI.
 default_python = "C:/Python/Python313/python.exe" # Used when Kazé finds no venv for a script.
 on_failure = "stop"                          # For new queues: "stop" or "continue" after a failed job.
+on_done = "running"                          # For new queues: "paused" or "running" after the last job.
 max_parallel_jobs = 1                        # Jobs that run at the same time over all queues. 0 = no limit.
 
 # Tools that are not in PATH. Without an entry, Kazé looks in PATH.

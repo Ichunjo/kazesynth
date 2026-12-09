@@ -14,13 +14,13 @@ from pathlib import Path
 from typing import Any, Final, NamedTuple, assert_never, cast
 
 from .adapters import EncoderProgress
-from .model import OnFailure, QueueRecord, Shutdown, State
+from .model import OnDone, OnFailure, QueueRecord, Shutdown, State
 from .runner import LogLine, MuxProgress, Progress, RunEvent
 from .scheduler import JobChanged, JobPaused, QueueChanged, SchedulerEvent, TaskChanged, TaskOutput
 
 type Message = dict[str, Any]
 
-CONTROL_VERSION: Final = 4
+CONTROL_VERSION: Final = 5
 """Bump when a message or an event changes shape."""
 
 HOST: Final = "127.0.0.1"
@@ -144,6 +144,7 @@ def event_from_dict(data: Message) -> ControlEvent:
                     name=str(queue["name"]),
                     concurrency=int(queue["concurrency"]),
                     on_failure=OnFailure(queue["on_failure"]),
+                    on_done=OnDone(queue["on_done"]),
                     paused=bool(queue["paused"]),
                 )
             )

@@ -2,6 +2,7 @@ CREATE TABLE queues (
     name TEXT PRIMARY KEY,
     concurrency INTEGER NOT NULL,
     on_failure TEXT NOT NULL,
+    on_done TEXT NOT NULL DEFAULT 'running',
     paused INTEGER NOT NULL DEFAULT 0
 );
 

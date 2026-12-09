@@ -13,7 +13,7 @@ from textual.widgets import Button, Checkbox, DataTable, Footer, Header, Input, 
 
 from ...adapters import mkvmerge
 from ...config import Settings, may_have_comments
-from ...model import OnFailure
+from ...model import OnDone, OnFailure
 from ..base import KazeScreen, PathSuggester, selected_row_key, theme_color, unquote
 from ..dialogs import ConfirmDialog, PromptDialog
 
@@ -52,6 +52,13 @@ class SettingsScreen(KazeScreen):
                 value=str(settings.on_failure),
                 allow_blank=False,
                 id="on-failure",
+            )
+            yield Label("On done, for new queues (the state of the queue after its last job)")
+            yield Select(
+                [(str(item), str(item)) for item in OnDone],
+                value=str(settings.on_done),
+                allow_blank=False,
+                id="on-done",
             )
             yield Label("Maximum parallel jobs over all queues (0 = no limit)")
             yield Input(str(settings.max_parallel_jobs), id="max-parallel", validators=[Integer(minimum=0)])
@@ -92,6 +99,7 @@ class SettingsScreen(KazeScreen):
     async def action_save(self) -> None:
         max_parallel = self.query_one("#max-parallel", Input)
         on_failure = self.query_one("#on-failure", Select).value
+        on_done = self.query_one("#on-done", Select).value
         theme = self.query_one("#theme", Select).value
 
         try:
@@ -101,13 +109,14 @@ class SettingsScreen(KazeScreen):
         except ValueError as error:
             self.notify(str(error), severity="error")
             return
-        if not isinstance(on_failure, str) or not isinstance(theme, str):
+        if not isinstance(on_failure, str) or not isinstance(on_done, str) or not isinstance(theme, str):
             return
 
         default_python = unquote(self.query_one("#default-python", Input).value)
         settings = Settings(
             default_python=Path(default_python) if default_python else None,
             on_failure=OnFailure(on_failure),
+            on_done=OnDone(on_done),
             max_parallel_jobs=limit,
             tools=self._tools.copy(),
             theme=theme,

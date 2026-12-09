@@ -7,7 +7,17 @@ from pathlib import Path
 import pytest
 
 from kazesynth.adapters import ADAPTERS
-from kazesynth.model import EncoderSettings, FrameRange, JobSpec, OnFailure, State, TaskKind, TrackSpec
+from kazesynth.model import (
+    EncoderSettings,
+    FrameRange,
+    JobSpec,
+    OnDone,
+    OnFailure,
+    QueueRecord,
+    State,
+    TaskKind,
+    TrackSpec,
+)
 from kazesynth.store import CONTINUE_REASON, SCHEMA_VERSION, Store
 
 SPEC = JobSpec(
@@ -25,15 +35,14 @@ def store(tmp_path: Path) -> Store:
 
 def test_queues(store: Store) -> None:
     queue = store.ensure_queue("main", on_failure=OnFailure.STOP)
-    assert (queue.concurrency, queue.on_failure, queue.paused) == (1, OnFailure.STOP, False)
+    assert queue == QueueRecord("main", 1, OnFailure.STOP, OnDone.RUNNING, paused=False)
+    assert store.ensure_queue("night", on_failure=OnFailure.STOP, on_done=OnDone.PAUSED).on_done is OnDone.PAUSED
 
-    store.ensure_queue("main", on_failure=OnFailure.CONTINUE)
+    store.ensure_queue("main", on_failure=OnFailure.CONTINUE, on_done=OnDone.PAUSED)
     assert store.get_queue("main") == queue, "ensure_queue does not change an existing queue"
 
-    store.update_queue("main", concurrency=3, on_failure=OnFailure.CONTINUE, paused=True)
-    changed = store.get_queue("main")
-    assert changed is not None
-    assert (changed.concurrency, changed.on_failure, changed.paused) == (3, OnFailure.CONTINUE, True)
+    store.update_queue("main", concurrency=3, on_failure=OnFailure.CONTINUE, on_done=OnDone.PAUSED, paused=True)
+    assert store.get_queue("main") == QueueRecord("main", 3, OnFailure.CONTINUE, OnDone.PAUSED, paused=True)
 
     with pytest.raises(ValueError, match="at least 1"):
         store.update_queue("main", concurrency=0)
@@ -190,12 +199,27 @@ def test_a_version_1_database_is_upgraded(tmp_path: Path) -> None:
         old.ensure_queue("main", on_failure=OnFailure.STOP)
         job_id = old.add_job("main", SPEC, TASKS)
     with contextlib.closing(sqlite3.connect(path)) as db:
-        db.executescript("ALTER TABLE tasks DROP COLUMN patch; PRAGMA user_version = 1;")
+        db.executescript(
+            "ALTER TABLE tasks DROP COLUMN patch; ALTER TABLE queues DROP COLUMN on_done; PRAGMA user_version = 1;"
+        )
 
     with Store(path, ADAPTERS) as store:
         assert [t.label for t in store.tasks(job_id)] == ["node 0", "mux"]
         store.reset_for_patch(job_id, [0], RANGES)
         assert store.tasks(job_id)[0].patch == RANGES
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,)
+
+
+def test_a_version_2_database_is_upgraded(tmp_path: Path) -> None:
+    path = tmp_path / "kazesynth.db"
+    with Store(path, ADAPTERS) as old:
+        old.ensure_queue("main", on_failure=OnFailure.STOP)
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        db.executescript("ALTER TABLE queues DROP COLUMN on_done; PRAGMA user_version = 2;")
+
+    with Store(path, ADAPTERS) as store:
+        assert store.get_queue("main") == QueueRecord("main", 1, OnFailure.STOP, OnDone.RUNNING, paused=False)
     with contextlib.closing(sqlite3.connect(path)) as db:
         assert db.execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,)
 

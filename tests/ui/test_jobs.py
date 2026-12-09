@@ -14,7 +14,7 @@ from textual.widgets import DataTable, Input, ProgressBar, Static
 
 from kazesynth.config import Settings
 from kazesynth.jobfile import load_job_file
-from kazesynth.model import EncoderSettings, FrameRange, JobSpec, OnFailure, State, TaskKind, TrackSpec
+from kazesynth.model import EncoderSettings, FrameRange, JobSpec, OnDone, OnFailure, State, TaskKind, TrackSpec
 from kazesynth.paths import Paths
 from kazesynth.runner import Progress
 from kazesynth.scheduler import JobChanged, JobPaused, TaskChanged, TaskOutput
@@ -80,7 +80,7 @@ async def test_queue_pause_key_follows_the_selected_queue(paths: Paths, worker: 
 
         # One `p` key that says what it does, and the parallel keys as one group.
         table.move_cursor(row=table.get_row_index("night"))
-        others = ["+", "-", "Parallel", "f On failure", "x Delete", "? Keys"]
+        others = ["+", "-", "Parallel", "f On failure", "d On done", "x Delete", "? Keys"]
         await wait_for(pilot, lambda: footer_keys(app) == ["n New queue", "p Resume", *others])
         table.move_cursor(row=table.get_row_index("default"))
         await wait_for(pilot, lambda: footer_keys(app) == ["n New queue", "p Pause", *others])
@@ -91,6 +91,29 @@ async def test_queue_pause_key_follows_the_selected_queue(paths: Paths, worker: 
         await wait_for(pilot, lambda: not night_paused() and "p Pause" in footer_keys(app))
         await pilot.press("p")
         await wait_for(pilot, lambda: night_paused() and "p Resume" in footer_keys(app))
+
+
+async def test_queue_on_done_key_switches_the_value(paths: Paths, worker: Path) -> None:
+    app = make_app(paths, worker)
+
+    def on_done() -> OnDone | None:
+        queue = app.store.get_queue("default")
+        return None if queue is None else queue.on_done
+
+    async with app.run_test(size=SIZE) as pilot:
+        await connected(pilot, app)
+        app.action_show_queues()
+        await wait_for(pilot, lambda: isinstance(app.screen, QueuesScreen) and bool(app.screen.query("#queues")))
+        table = app.screen.query_one("#queues", DataTable)
+        await wait_for(pilot, lambda: table.row_count == 1)
+        assert str(table.get_cell("default", "on_done")) == "running"
+
+        await pilot.press("d")
+        await wait_for(
+            pilot, lambda: on_done() is OnDone.PAUSED and str(table.get_cell("default", "on_done")) == "paused"
+        )
+        await pilot.press("d")
+        await wait_for(pilot, lambda: on_done() is OnDone.RUNNING)
 
 
 async def test_queues_and_jobs_show_progress_bars(paths: Paths, tmp_path: Path, worker: Path) -> None:

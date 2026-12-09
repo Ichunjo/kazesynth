@@ -4,7 +4,7 @@ from kazesynth.adapters import ADAPTERS
 from kazesynth.config import ProjectConfig, Settings, load_presets
 from kazesynth.jobfile import load_job_file
 from kazesynth.jobtemplate import expand
-from kazesynth.model import JobSpec, OnFailure
+from kazesynth.model import JobSpec, OnDone, OnFailure
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
 PRESETS = load_presets(EXAMPLES / "config" / "presets")
@@ -25,6 +25,7 @@ def test_settings() -> None:
     settings = Settings.load(EXAMPLES / "config" / "settings.toml")
 
     assert settings.on_failure is OnFailure.STOP
+    assert settings.on_done is OnDone.RUNNING
     assert set(settings.tools) == {"mkvmerge", "qaac"}
 
 

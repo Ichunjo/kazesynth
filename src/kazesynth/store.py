@@ -12,10 +12,13 @@ from typing import Self
 from .adapters import Adapter
 from .config import ConfigError
 from .jobfile import spec_from_json, spec_to_json
-from .model import FrameRange, JobRecord, JobSpec, OnFailure, QueueRecord, State, TaskKind, TaskRecord
+from .model import FrameRange, JobRecord, JobSpec, OnDone, OnFailure, QueueRecord, State, TaskKind, TaskRecord
 
-SCHEMA_VERSION = 2  # bump when schema.sql changes, and add a step to MIGRATIONS
-MIGRATIONS = {1: "ALTER TABLE tasks ADD COLUMN patch TEXT;"}
+SCHEMA_VERSION = 3  # bump when schema.sql changes, and add a step to MIGRATIONS
+MIGRATIONS = {
+    1: "ALTER TABLE tasks ADD COLUMN patch TEXT;",
+    2: "ALTER TABLE queues ADD COLUMN on_done TEXT NOT NULL DEFAULT 'running';",
+}
 """The SQL that upgrades a database from each old version to the next one."""
 CONTINUE_REASON = "Continues from its partial output"
 """The reason of a stopped video task in a job that waits to continue."""
@@ -48,10 +51,17 @@ class Store:
     def close(self) -> None:
         self._db.close()
 
-    def ensure_queue(self, name: str, *, on_failure: OnFailure, concurrency: int = 1) -> QueueRecord:
+    def ensure_queue(
+        self,
+        name: str,
+        *,
+        on_failure: OnFailure,
+        on_done: OnDone = OnDone.RUNNING,
+        concurrency: int = 1,
+    ) -> QueueRecord:
         self._db.execute(
-            "INSERT OR IGNORE INTO queues (name, concurrency, on_failure) VALUES (?, ?, ?)",
-            (name, concurrency, str(on_failure)),
+            "INSERT OR IGNORE INTO queues (name, concurrency, on_failure, on_done) VALUES (?, ?, ?, ?)",
+            (name, concurrency, str(on_failure), str(on_done)),
         )
         queue = self.get_queue(name)
         assert queue is not None
@@ -70,6 +80,7 @@ class Store:
         *,
         concurrency: int | None = None,
         on_failure: OnFailure | None = None,
+        on_done: OnDone | None = None,
         paused: bool | None = None,
     ) -> None:
         if concurrency is not None:
@@ -78,6 +89,8 @@ class Store:
             self._db.execute("UPDATE queues SET concurrency = ? WHERE name = ?", (concurrency, name))
         if on_failure is not None:
             self._db.execute("UPDATE queues SET on_failure = ? WHERE name = ?", (str(on_failure), name))
+        if on_done is not None:
+            self._db.execute("UPDATE queues SET on_done = ? WHERE name = ?", (str(on_done), name))
         if paused is not None:
             self._db.execute("UPDATE queues SET paused = ? WHERE name = ?", (int(paused), name))
 
@@ -273,6 +286,7 @@ class Store:
             name=str(row["name"]),
             concurrency=int(row["concurrency"]),
             on_failure=OnFailure(str(row["on_failure"])),
+            on_done=OnDone(str(row["on_done"])),
             paused=bool(row["paused"]),
         )
 

@@ -26,7 +26,7 @@ from .control import (
 )
 from .exception import DaemonError
 from .jobfile import spec_to_json
-from .model import FrameRange, JobSpec, OnFailure, Shutdown, State
+from .model import FrameRange, JobSpec, OnDone, OnFailure, Shutdown, State
 from .paths import Paths
 from .scheduler import JobChanged, JobPaused
 
@@ -216,8 +216,9 @@ class RemoteScheduler:
         *,
         concurrency: int | None = None,
         on_failure: OnFailure | None = None,
+        on_done: OnDone | None = None,
     ) -> None:
-        await self._request("update_queue", name=name, concurrency=concurrency, on_failure=on_failure)
+        await self._request("update_queue", name=name, concurrency=concurrency, on_failure=on_failure, on_done=on_done)
 
     async def set_shutdown_when_done(self, *, enabled: bool) -> None:
         await self._request("set_shutdown_when_done", enabled=enabled)

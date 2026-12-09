@@ -148,7 +148,7 @@ All jobs are ticked at first, and ++space++ skips the ones you do not want.
 ## Queues
 
 `/queues` shows each queue, whether it is paused, how many jobs it runs in parallel,
-what it does after a failure, and its progress.
+what it does after a failure and after its last job, and its progress.
 
 | Key       | Action                                                |
 | --------- | ----------------------------------------------------- |
@@ -156,9 +156,12 @@ what it does after a failure, and its progress.
 | `p`       | Pause or resume the queue                             |
 | `+` / `-` | Run more or fewer jobs of this queue at the same time |
 | `f`       | Switch what the queue does after a failure            |
+| `d`       | Switch the state of the queue after its last job      |
 | `x`       | Delete the queue (it must have no jobs)               |
 
 On failure, a queue can **stop**, which pauses it so you can look at the problem, or **continue** with the next job.
+On done, once its last job has ended, a queue can become **paused**, so the jobs you add later wait for you,
+or stay **running**.
 
 See [Queues](queues.md) for how this plays out.
 

@@ -6,7 +6,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.widgets import DataTable, Footer, Header, Static
 
-from ...model import OnFailure, QueueRecord, State
+from ...model import OnDone, OnFailure, QueueRecord, State
 from ...scheduler import TaskOutput
 from ..base import KazeScreen, SchedulerUpdate, progress_bar, selected_row_key
 from ..dialogs import ConfirmDialog, PromptDialog
@@ -24,13 +24,14 @@ class QueuesScreen(KazeScreen):
         Binding("plus", "concurrency(1)", "Parallel +", group=CONCURRENCY_GROUP),
         Binding("minus", "concurrency(-1)", "Parallel -", group=CONCURRENCY_GROUP),
         Binding("f", "toggle_failure", "On failure"),
+        Binding("d", "toggle_done", "On done"),
         Binding("x", "delete_queue", "Delete"),
     ]
 
     @override
     def compose(self) -> ComposeResult:
         yield Header()
-        yield Static("Queues  ·  on failure: stop = pause the queue, continue = run the next job", classes="title")
+        yield Static("Queues", classes="title")
         yield DataTable(id="queues", cursor_type="row", zebra_stripes=True)
         yield Footer(compact=True)
 
@@ -45,10 +46,11 @@ class QueuesScreen(KazeScreen):
         table = self.query_one("#queues", DataTable)
         for label, key in (("Queue", "name"), ("State", "state"), ("Parallel jobs", "concurrency")):
             table.add_column(label, key=key)
-        for label, key in (("On failure", "on_failure"), ("Pending", "pending"), ("Running", "running")):
+        for label, key in (("On failure", "on_failure"), ("On done", "on_done"), ("Pending", "pending")):
             table.add_column(label, key=key)
+        table.add_column("Running", key="running")
         table.add_column("Progress", key="progress")
-        self.kaze.store.ensure_queue("default", on_failure=self.kaze.settings.on_failure)
+        self._ensure_queue("default")
         self.refresh_view()
 
     def on_screen_resume(self) -> None:
@@ -71,6 +73,7 @@ class QueuesScreen(KazeScreen):
                 "paused" if queue.paused else "running",
                 str(queue.concurrency),
                 str(queue.on_failure),
+                str(queue.on_done),
                 str(counts[queue.name, State.PENDING]),
                 str(counts[queue.name, State.RUNNING]),
                 self._progress_cell(
@@ -101,10 +104,16 @@ class QueuesScreen(KazeScreen):
             other = OnFailure.CONTINUE if queue.on_failure is OnFailure.STOP else OnFailure.STOP
             await self.kaze.call(self.kaze.scheduler.update_queue(queue.name, on_failure=other))
 
+    async def action_toggle_done(self) -> None:
+        queue = self._selected_queue()
+        if queue is not None:
+            other = OnDone.RUNNING if queue.on_done is OnDone.PAUSED else OnDone.PAUSED
+            await self.kaze.call(self.kaze.scheduler.update_queue(queue.name, on_done=other))
+
     def action_new_queue(self) -> None:
         def create(name: str | None) -> None:
             if name and name.strip():
-                self.kaze.store.ensure_queue(name.strip(), on_failure=self.kaze.settings.on_failure)
+                self._ensure_queue(name.strip())
                 self.refresh_view()
 
         self.app.push_screen(PromptDialog("Name of the new queue"), create)
@@ -123,6 +132,10 @@ class QueuesScreen(KazeScreen):
                 self.refresh_view()
 
         self.app.push_screen(ConfirmDialog(f"Delete queue {name!r}? It must have no jobs.", "Delete"), delete)
+
+    def _ensure_queue(self, name: str) -> None:
+        settings = self.kaze.settings
+        self.kaze.store.ensure_queue(name, on_failure=settings.on_failure, on_done=settings.on_done)
 
     def _progress_cell(self, total: int, left: int) -> Text:
         if total == 0:

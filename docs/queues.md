@@ -13,19 +13,25 @@ or with `kaze queue NAME`.
 The queue named `default` always exists and cannot be deleted.
 Other queues can be deleted once they have no jobs.
 
-Each queue has three settings,
+Each queue has four settings,
 which you can change in the Queues screen of the TUI (`/queues`) or with `kaze queue NAME`.
 
 | Setting     | Meaning                                                            | New queues        |
 | ----------- | ------------------------------------------------------------------ | ----------------- |
 | Concurrency | How many jobs of this queue run at the same time                   | 1                 |
 | On failure  | What happens after a job fails, `stop` or `continue`               | from the settings |
+| On done     | The state of the queue after its last job, `paused` or `running`   | from the settings |
 | Paused      | A paused queue starts no new jobs                                  | not paused        |
 
 With `on_failure = "stop"`, a failed job pauses its queue.
 The jobs after it wait, so you can look at the problem before the next job runs into the same one.
 When you are ready, you resume the queue with `kaze queue resume NAME`.
 With `continue`, the queue moves on to the next job. A job that you cancel never pauses its queue.
+
+On done says what a queue becomes once it has nothing left to do,
+that is, when its last job ends, whatever its result, and no other job of the queue is pending or running.
+With `running`, the default, the queue stays ready, and a job that you add later starts at once.
+With `paused`, the queue pauses itself.
 
 On top of the queues, the `max_parallel_jobs` [setting](configuration/settings.md) limits the number of jobs that run at the same time over all queues.
 It is useful when several queues share one machine. The default, 0, means no limit.

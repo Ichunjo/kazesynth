@@ -37,7 +37,7 @@ from .control import (
 from .exception import AlreadyRunningError, ConfigError
 from .jobfile import spec_from_json
 from .lock import InstanceLock
-from .model import FrameRange, JobSpec, OnFailure, Shutdown, State
+from .model import FrameRange, JobSpec, OnDone, OnFailure, Shutdown, State
 from .paths import Paths
 from .runner import MuxProgress, Progress
 from .scheduler import JobChanged, JobPaused, Scheduler, SchedulerEvent, TaskChanged, TaskOutput
@@ -266,10 +266,12 @@ class JobServer:
                 scheduler.set_queue_paused(str(request["name"]), paused=bool(request["paused"]))
             case "update_queue":
                 concurrency, on_failure = request.get("concurrency"), request.get("on_failure")
+                on_done = request.get("on_done")
                 scheduler.update_queue(
                     str(request["name"]),
                     concurrency=None if concurrency is None else int(concurrency),
                     on_failure=None if on_failure is None else OnFailure(on_failure),
+                    on_done=None if on_done is None else OnDone(on_done),
                 )
             case "set_shutdown_when_done":
                 self._arm_shutdown(enabled=bool(request["enabled"]))

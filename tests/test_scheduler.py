@@ -22,6 +22,7 @@ from kazesynth.model import (
     FrameRange,
     JobSpec,
     MuxSpec,
+    OnDone,
     OnFailure,
     State,
     TaskKind,
@@ -117,6 +118,25 @@ async def test_failure_continues_when_set(vs_python: Path, worker: Path, paths: 
 
     assert h.job_states(failing)[-1] == State.FAILED
     assert h.job_states(second)[-1] == State.DONE
+
+
+async def test_queue_pauses_after_its_last_job_when_set(
+    vs_python: Path, worker: Path, paths: Paths, tmp_path: Path
+) -> None:
+    h = Harness(paths, worker, Settings(on_done=OnDone.PAUSED))
+    first = h.scheduler.add_job(_spec(vs_python, tmp_path / "1"))
+    second = h.scheduler.add_job(_spec(vs_python, tmp_path / "2"))
+    await h.run()
+
+    assert h.job_states(first)[-1] == State.DONE
+    assert h.job_states(second)[-1] == State.DONE
+    assert [e.queue.paused for e in h.events if isinstance(e, QueueChanged)] == [True], (
+        "the queue pauses once, after its last job"
+    )
+
+    later = h.scheduler.add_job(_spec(vs_python, tmp_path / "3"))
+    await h.run()
+    assert h.job_states(later) == [State.PENDING], "a job added later waits until the queue resumes"
 
 
 async def test_retry_skips_done_tasks(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:

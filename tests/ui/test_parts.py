@@ -18,7 +18,7 @@ from kazesynth.config import (
     save_preset,
 )
 from kazesynth.live import LiveState
-from kazesynth.model import EncoderSettings, OnFailure, State
+from kazesynth.model import EncoderSettings, OnDone, OnFailure, State
 from kazesynth.runner import MuxProgress, Progress
 from kazesynth.scheduler import JobChanged, TaskChanged, TaskOutput
 from kazesynth.ui.base import (
@@ -53,6 +53,7 @@ def test_settings_and_presets_round_trip(tmp_path: Path) -> None:
     settings = Settings(
         default_python=Path("C:/vs/python.exe"),
         on_failure=OnFailure.CONTINUE,
+        on_done=OnDone.PAUSED,
         max_parallel_jobs=2,
         tools={"x265": "D:\\tools\\x265.exe"},
         theme="nord",

@@ -135,6 +135,7 @@ and creates it if it does not exist yet.
 ```bash
 kaze queue                                            # show all queues
 kaze queue night --concurrency 2 --on-failure continue
+kaze queue night --on-done paused                     # pause the queue after its last job
 kaze queue pause night                                # pause a queue
 kaze queue resume night                               # resume a paused queue
 kaze queue delete night                               # delete a queue
@@ -144,6 +145,10 @@ kaze queue delete night                               # delete a queue
 `--on-failure` says what the queue does after a job fails:
 - `stop` pauses the queue
 - `continue` goes on with the next job
+
+`--on-done` sets the state of the queue after its last job:
+- `paused` pauses the queue, so the jobs you add later wait until you resume it
+- `running` keeps the queue running
 
 A queue can only be deleted when it has no jobs, and the default queue cannot be deleted.
 A queue whose name is the same as a subcommand (`pause`, `resume`, `delete`) goes after `--`,
