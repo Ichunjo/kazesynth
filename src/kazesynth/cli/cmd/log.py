@@ -1,25 +1,35 @@
 """Print the log of a task, or follow a job, like the log panel of the TUI."""
 
 import asyncio
-import sys
+import contextlib
 from pathlib import Path
+from typing import Annotated
 
+from cyclopts import Parameter
 from rich.text import Text
 
+from ...client import RemoteScheduler
+from ...control import ControlEvent
+from ...exception import DaemonError
 from ...model import JobRecord, State, TaskRecord
 from ...paths import Paths
-from ...scheduler import STOPPED
+from ...scheduler import STOPPED, TaskChanged, TaskOutput
 from ...store import Store
-from ..console import err
-from ..helpers import Context, is_process_running
-
-FOLLOW_INTERVAL: float = 0.5
-"""Seconds between two reads of the logs with --follow."""
+from ..console import err, out, styled_log_line, styled_reason
+from ..helpers import Context, Printer
 
 ACTIVE = frozenset({State.PENDING, State.RUNNING})
 
 
-async def log(job_id: int, task: int | None = None, /, *, follow: bool = False) -> int:
+async def log(
+    job_id: int,
+    task: int | None = None,
+    /,
+    *,
+    follow: bool = False,
+    follow_interval: Annotated[float, Parameter(show_default=True)] = 0.5,
+    connect_interval: Annotated[float, Parameter(show_default=True)] = 0.5,
+) -> int:
     """
     Print the log of a task of a job.
 
@@ -34,7 +44,11 @@ async def log(job_id: int, task: int | None = None, /, *, follow: bool = False) 
     Args:
         job_id: ID of the job. `kaze jobs` shows the IDs.
         task: Index of the task, as `kaze jobs` shows it.
-        follow: Print new lines as they come, through all the tasks, until the job ends. Ctrl+C stops.
+        follow: Print new lines as they come, through all the tasks, until the job ends.
+            On a terminal, the progress of the running task shows below them. Ctrl+C stops.
+        follow_interval: Seconds between two reads of the logs with `--follow`.
+        connect_interval: Seconds between two tries to connect to the process that runs the jobs,
+            for the progress with `--follow`.
     """
     ctx = Context.get()
     with ctx.store() as db:
@@ -54,16 +68,15 @@ async def log(job_id: int, task: int | None = None, /, *, follow: bool = False) 
             index = _pick(ctx.paths, job_id, db.tasks(job_id))
 
         if follow:
-            if job.state in ACTIVE and not await is_process_running():
-                err.print("No Kazé process is running jobs. The log grows once kaze run or the TUI starts the job.")
             files = [task] if task is not None else indexes
             # The whole log of the picked task. For the others, only what is new, not the output of an earlier run.
             offsets = {i: 0 if i == index else sizes[i] for i in files}
-            return await _follow(ctx.paths, db, job_id, offsets, index)
+            return await _follow(ctx.paths, db, job_id, offsets, index, follow_interval, connect_interval)
 
         path = None if index is None else ctx.paths.task_log(job_id, index)
         if path is not None and path.is_file():
-            sys.stdout.write(path.read_text(encoding="utf-8", errors="replace"))
+            if text := path.read_text(encoding="utf-8", errors="replace"):
+                out.print(_styled(text))
             _print_reason(job)
         else:
             _print_hints(db, job, index)
@@ -81,37 +94,74 @@ def _pick(paths: Paths, job_id: int, tasks: list[TaskRecord]) -> int | None:
     return logged[-1] if logged else None
 
 
-async def _follow(paths: Paths, db: Store, job_id: int, offsets: dict[int, int], index: int | None) -> int:
-    """Print the task logs from ``offsets`` (task index: byte offset) as they grow, until the job ends."""
+async def _follow(
+    paths: Paths,
+    db: Store,
+    job_id: int,
+    offsets: dict[int, int],
+    index: int | None,
+    follow_interval: float = 0.5,
+    connect_interval: float = 0.5,
+) -> int:
     files = sorted(offsets)
+    printer = Printer(console=out)
+    job = db.get_job(job_id)
+    hint = job is not None and job.state in ACTIVE
+    watch = asyncio.create_task(_watch_progress(paths, printer, job_id, connect_interval, hint=hint))
     printed = hinted = False
-    while True:
-        # The state before the files: the logs are complete once the job has ended.
-        job = db.get_job(job_id)
-        ended = job is None or job.state not in ACTIVE
-        for i in files:
-            text, offsets[i] = _read_new(paths.task_log(job_id, i), offsets[i], whole=ended)
-            if text:
-                sys.stdout.write(text)
-                sys.stdout.flush()
-                printed = True
 
-        if job is None:
-            raise ValueError(f"Job {job_id} was removed")
+    try:
+        while True:
+            # The state before the files: the logs are complete once the job has ended.
+            job = db.get_job(job_id)
+            ended = job is None or job.state not in ACTIVE
+            for i in files:
+                text, offsets[i] = _read_new(paths.task_log(job_id, i), offsets[i], whole=ended)
+                if text:
+                    printer.line(_styled(text))
+                    printed = True
 
-        if ended:
-            break
+            if job is None:
+                raise ValueError(f"Job {job_id} was removed")
 
-        if not printed and not hinted:
-            _print_hints(db, job, index)
-            hinted = True
-        await asyncio.sleep(FOLLOW_INTERVAL)
+            if ended:
+                break
+
+            if not printed and not hinted:
+                _print_hints(db, job, index)
+                hinted = True
+            await asyncio.sleep(follow_interval)
+    finally:
+        watch.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await watch  # raises a bug of the task
+        printer.stop_progress()
 
     if printed or hinted:
         _print_reason(job)
     else:
         _print_hints(db, job, index)
     return 0
+
+
+async def _watch_progress(paths: Paths, printer: Printer, job_id: int, connect_interval: float, *, hint: bool) -> None:
+    def show(event: ControlEvent) -> None:
+        if isinstance(event, TaskChanged | TaskOutput) and event.job_id == job_id:
+            printer.progress_event(event)
+
+    async with RemoteScheduler(paths, on_event=show) as client:
+        while True:
+            try:
+                info = await client.connect(start=False)
+            except DaemonError:
+                return  # another version of Kazé runs the jobs: Kazé cannot read its events
+            if info is not None:
+                await client.wait_closed()
+                printer.stop_progress()  # the progress line would stay stale
+            elif hint:
+                err.print("No Kazé process is running jobs. The log grows once kaze run or the TUI starts the job.")
+            hint = False
+            await asyncio.sleep(connect_interval)
 
 
 def _read_new(path: Path, offset: int, *, whole: bool) -> tuple[str, int]:
@@ -130,6 +180,10 @@ def _read_new(path: Path, offset: int, *, whole: bool) -> tuple[str, int]:
     return data.decode("utf-8", errors="replace").replace("\r\n", "\n"), offset + len(data)
 
 
+def _styled(text: str) -> Text:
+    return Text("\n").join(styled_log_line(line) for line in text.splitlines())
+
+
 def _get_stat_size(path: Path) -> int:
     try:
         return path.stat().st_size
@@ -140,13 +194,13 @@ def _get_stat_size(path: Path) -> int:
 def _print_reason(job: JobRecord) -> None:
     # A job can fail before its first task, so the reason may not be in any log.
     if job.state in STOPPED and job.reason:
-        err.print(Text(job.reason.strip(), "red" if job.state == State.FAILED else ""))
+        err.print(styled_reason(job.state, job.reason.strip()))
 
 
 def _print_hints(db: Store, job: JobRecord, index: int | None) -> None:
     err.print(f"Job {job.id} has no log yet." if index is None else f"Task {index} of job {job.id} has no log yet.")
     if job.reason:
-        err.print(Text(job.reason.strip(), "red" if job.state == State.FAILED else ""))
+        err.print(styled_reason(job.state, job.reason.strip()))
     elif job.state == State.PENDING:
         queue = db.get_queue(job.queue)
         if queue is not None and queue.paused:

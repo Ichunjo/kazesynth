@@ -7,7 +7,7 @@ from ...client import RemoteScheduler
 from ...exception import DaemonError
 from ...live import LiveState
 from ...model import State
-from ..console import out, styled_state
+from ..console import out, styled_reason, styled_state
 from ..helpers import Context
 
 
@@ -58,5 +58,5 @@ async def jobs(*, queue: Annotated[str | None, Parameter(metavar="NAME")] = None
             out.print(line)
         if job.reason:
             reason = "        " + job.reason.replace("\n", "\n        ")
-            out.print(Text(reason, "red" if job.state == State.FAILED else ""))
+            out.print(styled_reason(job.state, reason))
     return 0

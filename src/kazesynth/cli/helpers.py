@@ -13,7 +13,8 @@ from .. import envs
 from ..adapters import ADAPTERS
 from ..client import RemoteScheduler
 from ..config import ProjectConfig, Settings, load_presets
-from ..exception import ConfigError, DaemonError
+from ..control import ControlEvent
+from ..exception import ConfigError
 from ..jobfile import load_job_file
 from ..jobtemplate import expand, parse_assignments, template_queue
 from ..model import EncoderSettings, FrameRange, JobSpec, OnFailure, State
@@ -24,7 +25,7 @@ from ..store import Store
 from ..tools import missing_tools
 from ..workerio import WorkerError
 from ..workerpkg import worker_path
-from .console import err, error, styled_state, warning
+from .console import err, error, styled_reason, styled_state, warning
 
 
 class Context(NamedTuple):
@@ -178,15 +179,6 @@ def resolve_python(script: Path, python: Path | None) -> Path:
     return candidates[0].python
 
 
-async def is_process_running() -> bool:
-    ctx = Context.get()
-    async with RemoteScheduler(ctx.paths) as client:
-        try:
-            return await client.connect(start=False) is not None
-        except DaemonError:  # another version of Kazé: it still runs the jobs
-            return True
-
-
 class _PrinterHandler(logging.Handler):
     """Sends log records to a Printer: they get its timestamps, and print above its progress lines."""
 
@@ -232,8 +224,7 @@ class Printer:
         root = logging.getLogger()
         root.removeHandler(self._handler)
         root.setLevel(self._root_level)
-        self._progress.clear()
-        self._stop_live()
+        self.stop_progress()
 
     def line(self, text: str | Text) -> None:
         if self._timestamps:
@@ -255,6 +246,18 @@ class Printer:
         # Live redraws 4 times a second. A new task shows at once.
         self._live.update(Group(*self._progress.values()), refresh=new)
 
+    def drop_progress(self, label: str) -> None:
+        if self._progress.pop(label, None) is None or self._live is None:
+            return
+        if self._progress:
+            self._live.update(Group(*self._progress.values()), refresh=True)
+        else:
+            self._stop_live()
+
+    def stop_progress(self) -> None:
+        self._progress.clear()
+        self._stop_live()
+
     def run_event(self, label: str, event: RunEvent) -> None:
         prefix = f"{label} " if label else ""
         match event:
@@ -275,32 +278,32 @@ class Printer:
                     text.append(f", eta {event.eta}")
                 self.progress(label, text)
 
+    def progress_event(self, event: ControlEvent) -> None:
+        """Show only the progress of ``event``, for output that gets its lines elsewhere, like `kaze log`."""
+        match event:
+            case TaskChanged(job_id=job_id, index=index, state=state) if state != State.RUNNING:
+                self.drop_progress(f"job {job_id} task {index}")
+            case TaskOutput(job_id=job_id, index=index, event=MuxProgress() | Progress() as run_event):
+                self.run_event(f"job {job_id} task {index}", run_event)
+            case _:
+                pass
+
     def scheduler_event(self, event: SchedulerEvent) -> None:
         match event:
             case JobChanged(job_id=job_id, state=state, reason=reason):
                 text = Text.assemble(f"job {job_id}: ", styled_state(state))
                 if reason:
-                    text.append(f"\n  {reason}", "red" if state == State.FAILED else "")
+                    text.append_text(styled_reason(state, f"\n  {reason}"))
                 self.line(text)
             case TaskChanged(job_id=job_id, index=index, state=state):
-                label = f"job {job_id} task {index}"
-                if state != State.RUNNING:
-                    self._drop_progress(label)
-                self.line(Text.assemble(f"{label}: ", styled_state(state)))
+                self.progress_event(event)
+                self.line(Text.assemble(f"job {job_id} task {index}: ", styled_state(state)))
             case TaskOutput(job_id=job_id, index=index, event=run_event):
                 self.run_event(f"job {job_id} task {index}", run_event)
             case QueueChanged(queue=queue):
                 self.line(Text.assemble(f"queue {queue.name}: ", styled_state("paused" if queue.paused else "running")))
             case JobPaused(job_id=job_id, paused=paused):
                 self.line(Text.assemble(f"job {job_id}: ", styled_state("paused" if paused else "resumed")))
-
-    def _drop_progress(self, label: str) -> None:
-        if self._progress.pop(label, None) is None or self._live is None:
-            return
-        if self._progress:
-            self._live.update(Group(*self._progress.values()), refresh=True)
-        else:
-            self._stop_live()
 
     def _stop_live(self) -> None:
         if self._live is not None:

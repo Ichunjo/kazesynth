@@ -21,13 +21,15 @@ from kazesynth.cli.cmd.add import add
 from kazesynth.cli.cmd.jobs import jobs as list_jobs
 from kazesynth.cli.cmd.pause import pause, resume
 from kazesynth.cli.cmd.retry import retry
+from kazesynth.cli.console import styled_log_line
 from kazesynth.cli.helpers import Printer
 from kazesynth.config import PRESET_KEYS, PROJECT_TEMPLATE, ProjectConfig
 from kazesynth.jobfile import JOB_KEYS, MUX_INPUT_KEYS, MUX_KEYS, TEMPLATE, TRACK_KEYS, load_job_file
 from kazesynth.jobtemplate import expand, template_queue
 from kazesynth.model import EncoderSettings, FrameRange, JobSpec, OnFailure, State, TaskKind, TrackSpec
 from kazesynth.paths import Paths, default_paths
-from kazesynth.scheduler import JobChanged, QueueChanged
+from kazesynth.runner import LogLine, Progress
+from kazesynth.scheduler import JobChanged, QueueChanged, TaskOutput
 from kazesynth.store import Store
 
 from .helpers import FAKES, PowerRecorder, SchedulerRecorder, connected, failing_spec, slow_spec
@@ -366,6 +368,19 @@ def test_printer_shows_log_records_with_their_time() -> None:
     assert (root.level, root.handlers) == (level, handlers)
 
 
+def test_printer_can_show_only_the_progress() -> None:
+    # kaze log gets its lines from the log files, so it only takes the progress from the events.
+    output = io.StringIO()
+    console = Console(file=output, width=200, force_terminal=True, force_interactive=True)
+    printer = Printer(console=console)
+    printer.progress_event(TaskOutput(3, 0, LogLine("encoder", "a line of the tool")))
+    printer.progress_event(TaskOutput(3, 0, Progress(frame=12, total=24, fps=6.0, encoder=None)))
+    assert "a line of the tool" not in output.getvalue()
+    assert "job 3 task 0" in output.getvalue()
+    assert " 12/24 frames, 6.00 fps" in output.getvalue()
+    printer.stop_progress()
+
+
 def test_run_shutdown_needs_a_job_and_a_platform(capsys: pytest.CaptureFixture[str], fake_power: PowerRecorder) -> None:
     assert main(["run", "--shutdown"]) == 0, "nothing queued, nothing to do"
     assert "shutdown" not in fake_power.calls
@@ -470,6 +485,19 @@ def test_log_of_one_task(capsys: pytest.CaptureFixture[str]) -> None:
     assert capsys.readouterr().err.startswith(f"Task 1 of job {started} has no log yet.")
 
 
+def test_log_lines_are_styled_like_kaze_run() -> None:
+    assert styled_log_line("[x265] encoded 24 frames").style == "dim"
+    assert styled_log_line("plain text").style == ""
+
+    failed = styled_log_line("=== failed: x265 exited with code 1")
+    assert failed.style == "red"
+    assert [(span.start, span.end, span.style) for span in failed.spans] == [(0, 10, "bold")]
+
+    started = styled_log_line("=== started 2026-12-09 10:00:00 +0100: video")
+    assert started.style == ""
+    assert [(span.start, span.end, span.style) for span in started.spans] == [(0, 11, "bold")]
+
+
 def test_log_shows_the_reason_and_hints(capsys: pytest.CaptureFixture[str]) -> None:
     # A job can fail before its first task. The log of an earlier run does not hide the reason.
     failed = _store_job([State.DONE], State.FAILED, reason="No Python found", logs={0: "earlier run\n"})
@@ -491,13 +519,10 @@ def test_log_shows_the_reason_and_hints(capsys: pytest.CaptureFixture[str]) -> N
     )
 
 
-async def test_log_follow_goes_through_the_tasks(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(log_command, "FOLLOW_INTERVAL", 0.01)
+async def test_log_follow_goes_through_the_tasks(capsys: pytest.CaptureFixture[str]) -> None:
     job_id = _store_job([State.RUNNING, State.PENDING], State.RUNNING, logs={0: "video\n", 1: "earlier run\n"})
     output = Output(capsys)
-    follow = asyncio.create_task(log_command.log(job_id, follow=True))
+    follow = asyncio.create_task(log_command.log(job_id, follow=True, follow_interval=0.01))
     await output.wait_for("video\n")
 
     # Nothing awaits here, so for the follow, the end of the video and the whole mux happen between two reads.
@@ -511,18 +536,15 @@ async def test_log_follow_goes_through_the_tasks(
     async with asyncio.timeout(10):
         assert await follow == 0
     output.read()
-    assert output.out == "video\nvideo done\nmux\nlast line without a newline"
+    assert output.out == "video\nvideo done\nmux\nlast line without a newline\n"
     assert "No Kazé process is running jobs" in output.err
 
 
-async def test_log_follow_of_a_task_waits_for_the_job(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(log_command, "FOLLOW_INTERVAL", 0.01)
+async def test_log_follow_of_a_task_waits_for_the_job(capsys: pytest.CaptureFixture[str]) -> None:
     # A continued job: its task stays failed until it runs again.
     job_id = _store_job([State.FAILED], State.PENDING, logs={0: "first run\n"})
     output = Output(capsys)
-    follow = asyncio.create_task(log_command.log(job_id, 0, follow=True))
+    follow = asyncio.create_task(log_command.log(job_id, 0, follow=True, follow_interval=0.01))
     await output.wait_for("first run\n")
     assert not follow.done()
 
@@ -536,13 +558,10 @@ async def test_log_follow_of_a_task_waits_for_the_job(
     assert output.out == "first run\nsecond run\n"
 
 
-async def test_log_follow_of_a_job_that_fails_before_its_first_task(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(log_command, "FOLLOW_INTERVAL", 0.01)
+async def test_log_follow_of_a_job_that_fails_before_its_first_task(capsys: pytest.CaptureFixture[str]) -> None:
     job_id = _store_job([State.PENDING], State.RUNNING)  # loading the script
     output = Output(capsys)
-    follow = asyncio.create_task(log_command.log(job_id, follow=True))
+    follow = asyncio.create_task(log_command.log(job_id, follow=True, follow_interval=0.01))
     async with asyncio.timeout(10):
         while "has no log yet" not in output.err:
             await asyncio.sleep(0.01)
@@ -673,4 +692,28 @@ async def test_jobs_pause_and_resume(
 
     await client.cancel_job(job_id)
     await recorder.wait_until(lambda: State.CANCELLED in recorder.job_states(job_id))
+    await client.close()
+
+
+@pytest.mark.usefixtures("fake_cli_adapters")
+async def test_log_follow_shows_the_progress(
+    vs_python: Path, host: Paths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The progress line only shows on a terminal.
+    output = io.StringIO()
+    console = Console(file=output, width=200, force_terminal=True, force_interactive=True)
+    monkeypatch.setattr(log_command, "out", console)
+    recorder = SchedulerRecorder()
+    client = await connected(host, recorder)
+    job_id = await client.add_job(slow_spec(vs_python, tmp_path / "out"))
+
+    follow = asyncio.create_task(log_command.log(job_id, follow=True, follow_interval=0.01))
+    async with asyncio.timeout(10):
+        # ruff: ignore[async-busy-wait] - the console output has no event to wait on
+        while " frames, " not in output.getvalue():
+            await asyncio.sleep(0.01)
+    await client.cancel_job(job_id)
+    async with asyncio.timeout(10):
+        assert await follow == 0
+    assert "=== started" in output.getvalue()
     await client.close()
