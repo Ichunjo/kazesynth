@@ -13,20 +13,7 @@ You need no presets and no project file, which makes it a good fit for a single 
 ## The script
 
 Kazé encodes the outputs of your script, so the script only has to set them.
-Here the filtered video is output 0 and the audio is output 1.
-
-```python title="ep01.vpy"
-import vapoursynth as vs
-
-core = vs.core
-
-clip = core.bs.VideoSource("ep01.mkv")
-clip = core.resize.Bicubic(clip, format=vs.YUV420P10)
-clip.set_output(0)
-
-audio = core.bs.AudioSource("ep01.mkv")
-audio.set_output(1)
-```
+The [script of the Getting started walkthrough](../getting-started.md#a-first-job) sets the filtered video as output 0 and the audio as output 1.
 
 Kazé runs the script in its own folder, like `vspipe` does, so a relative path such as `ep01.mkv` starts next to the script.
 
@@ -52,8 +39,7 @@ output = "Show - 01.mkv"
 
 There is one `[[track]]` for each output you want to encode.
 `node` picks the output by its index, and `tool` picks the encoder.
-Each entry in `options` becomes a flag of the encoder, so `crf = 16` gives `--crf 16`, and `sao = false` would give `--no-sao`.
-[Encoders](../encoders.md#how-options-become-arguments) explains the rules.
+[Encoders](../encoders.md#how-options-become-arguments) explains how each entry of `options` becomes a flag of the encoder.
 
 `language` is a property of the track in the MKV file.
 A track can also have a `name`, and `default` or `forced` flags.
@@ -65,10 +51,9 @@ Without it, Kazé only encodes the tracks and stops there.
 
     Instead of an index, `node` can be `"first"` or `"last"`,
     the lowest or highest output of the kind the encoder needs.
-    For x265, `"last"` is the last video output; for flac, it is the last audio output.
-
     This is useful when the outputs move around between scripts,
     for example when some scripts keep the source as output 0 for comparison.
+    [Job files](../configuration/job-files.md) gives the full rule.
 
 ## Running it
 
@@ -79,8 +64,8 @@ From the command line, `kaze run ep01.toml` adds the job and runs it in your ter
 When the job is done, the folder holds the MKV file,
 and the two encoded tracks, `ep01_0.hevc` and `ep01_1.flac`, are in a `raw` folder next to it.
 Their names come from the job file and the node, unless a track sets its own `output`.
-The tracks stay after the mux, so you can check them or [patch a few frames](../fixing.md#patch-frames-of-a-finished-encode) later.
-If you do not need them, you can add `keep_intermediates = false` to `[mux]`.
+[Job files](../configuration/job-files.md) says where the track files go and when Kazé deletes them.
+They stay after the mux, so you can check them or [patch a few frames](../fixing.md#patch-frames-of-a-finished-encode) later.
 
 ## Next
 

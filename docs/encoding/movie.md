@@ -67,21 +67,11 @@ default = false
 
 A preset is a small TOML file in the `presets` folder of your [config folder](../configuration/settings.md#where-the-settings-live),
 and its file name is its name.
-`x265-slow.toml` could look like this.
+[Presets](../configuration/presets.md#global-presets) shows a full example.
 
-```toml title="<config>/presets/x265-slow.toml"
-tool = "x265"
-options = { preset = "slow", crf = 16, aq-mode = 3, psy-rd = 2.0, deblock = "-1:-1", sao = false }
-```
-
-A track can still adjust the preset it uses.
-Its `options` replace the preset options with the same name, so `crf = 15` above replaces `crf = 16` and keeps everything else.
-Its `extra_args` come after the arguments of the preset.
-
-You can also make and edit presets in the TUI, with `/presets`.
-Kazé copies the preset into the job when you add it,
+A track can still adjust the preset it uses, and Kazé copies the preset into the job when you add it,
 so a change to the preset later does not affect jobs that are already queued.
-[Presets](../configuration/presets.md) covers the details.
+[Presets](../configuration/presets.md) covers both rules.
 
 ## Track names and flags
 

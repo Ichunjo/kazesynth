@@ -148,7 +148,6 @@ The other options, such as `blocksize` or `apodization`, then adjust what the le
 New presets also turn on `verify`.
 
 **opusenc** takes a `bitrate` in kbit/s, 192 in new presets, and a `bitrate-mode` of `vbr`, `cvbr` or `hard-cbr`.
-`tune` can be `music` or `speech`; when unset, opusenc detects it.
 
 **qaac** has four rate modes, `tvbr` (127 in new presets), `cvbr`, `abr` and `cbr`.
 Only one of them should be set. New presets also set `no-delay`.

@@ -64,9 +64,8 @@ Every `{ep}` is replaced by the value of `ep` for each job.
 A template can also say which `queue` its jobs go to, which a job file cannot.
 
 The tracks use `node = "last"`, the last output of the kind the encoder needs.
-This helps when one episode needs something special.
-Here `ep03.py` keeps the source as output 0 to compare it in a previewer, and puts the filtered clip on output 1.
-The same template still encodes the right clip for every episode.
+That way the same template still picks the right clip when one episode
+keeps the source as output 0 for a preview, as `ep03.py` does here.
 
 Kazé never writes to the project file. To change a project preset or a template, you edit the file.
 
@@ -76,15 +75,12 @@ When you open the TUI in the project folder,
 `/presets` lists `x265-show` and `flac-show` as project presets, and `/batch` shows the template.
 
 The Batch screen asks for the template and its values, such as `ep=01..12` for twelve episodes.
-Ranges and single values can mix, as in `ep=01..03,07,SP`, and a range keeps the zero padding of its start,
-so `01..12` gives `01`, `02`, … `12`.
+[Giving values](../configuration/projects.md#giving-values) explains the syntax of the values.
 The list below shows each job that would be added, with its script and output, and you can untick the ones you want to skip.
 The queue starts with the `queue` of the template.
 
 When you leave the values empty, Kazé finds them from the files that match `script`.
-Here `ep{ep}.py` matches `ep01.py`, `ep02.py` and `ep03.py`, so you get three jobs, in natural order (`2` comes before `10`).
-A placeholder matches any text, so the pattern should only match episode scripts.
-`ep{ep}.py` works, but `{ep}.py` would also match `common.py`.
+Here `ep{ep}.py` matches `ep01.py`, `ep02.py` and `ep03.py`, so you get three jobs.
 
 Like presets, the values are copied into each job when you add it.
 Editing `kaze.toml` later does not change the jobs that are already queued.
@@ -95,10 +91,8 @@ Editing `kaze.toml` later does not change the jobs that are already queued.
 It adds the jobs to the queue, and `kaze run` then runs them.
 
 ```bash
-kaze batch show ep=01..12         # 12 jobs, from Show - 01 to Show - 12
-kaze batch show ep=01..03,07,SP   # ranges and single values can mix
-kaze batch show                   # find the episodes from the scripts
-kaze run                          # run the queue
+kaze batch show ep=01..12   # 12 jobs, from Show - 01 to Show - 12
+kaze run                    # then run the queue
 ```
 
 ## One script for every episode

@@ -37,8 +37,8 @@ Audio tasks and the mux start again from the beginning, since they are short.
 - **IDR frames.**
 
     An encode with open GOPs cannot continue.
-    x265 uses open GOPs unless `open-gop` is false;
-    presets made by Kazé already set it to false.
+    x265 uses open GOPs unless `open-gop` is false.
+    Presets made by Kazé already set it to false.
 
 - **The same script.**
 

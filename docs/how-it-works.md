@@ -39,8 +39,8 @@ and they ask the running process to add, cancel or pause jobs.
 
 This has a few useful effects:
 
-- you can close the TUI, or the terminal, without stopping an encode;
-- the TUI and the CLI always agree on the state of every job;
+- you can close the TUI, or the terminal, without stopping an encode.
+- the TUI and the CLI always agree on the state of every job.
 - jobs from several terminals share the same queues and limits.
 
 [Queues and the background process](queues.md) describes how this process starts and stops.

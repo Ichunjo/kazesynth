@@ -36,7 +36,6 @@ then the values of its placeholders as `key=values`.
 ```bash
 kaze batch show ep=01..12         # 12 jobs, ep from 01 to 12
 kaze batch show ep=01..03,07,SP   # ranges and single values can mix
-kaze batch show ep=01..12 ver=v2  # a key with one value goes to every job
 kaze batch show                   # find ep from the script files
 ```
 
@@ -148,7 +147,7 @@ kaze queue delete night                               # delete a queue
 
 A queue can only be deleted when it has no jobs, and the default queue cannot be deleted.
 A queue whose name is the same as a subcommand (`pause`, `resume`, `delete`) goes after `--`,
-e.g. `kaze queue -- pause`.
+for example `kaze queue -- pause`.
 
 [Queues and the background process](queues.md) has the details.
 

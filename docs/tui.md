@@ -8,8 +8,7 @@ kaze
 ```
 
 The TUI does not run the jobs itself.
-When it opens, it connects to the background process that runs them, and starts that process if needed.
-This is why your encodes keep going when you close the TUI, and why the TUI and the CLI always show the same jobs.
+It connects to the background process that runs them, so your encodes keep going when you close the TUI.
 [Queues and the background process](queues.md) explains how this works.
 
 The folder you open the TUI in matters.
@@ -100,14 +99,9 @@ The same keys as in the job list work here: `p`, `c`, `r`, `R` and `P`.
 
 2. **Python interpreter.**
 
-    Kazé lists the interpreters it can find for this script:
-
-    - a venv next to the script or in a parent folder
-    - the active `VIRTUAL_ENV`
-    - the last one used for this folder
-    - your `default_python`
-
-    It checks each of them in the background and shows its Python and VapourSynth versions.
+    Kazé lists the interpreters it can find for this script and checks each one in the background,
+    showing its Python and VapourSynth versions.
+    [Where Kazé looks](configuration/where-kaze-looks.md#python) gives the order it tries them in.
     If none fits, you can type the path of another one.
 
 3. **Outputs.**
@@ -147,7 +141,7 @@ You pick the template and type the values, as with `kaze batch` on the command l
 If you leave the values empty, Kazé finds them from the files that match the `script` of the template.
 
 The list below updates as you type, and shows each job with its script and output.
-All jobs are ticked at first; ++space++ skips the ones you do not want.
+All jobs are ticked at first, and ++space++ skips the ones you do not want.
 
 **Add jobs** adds the rest to the chosen queue, which starts with the `queue` of the template.
 

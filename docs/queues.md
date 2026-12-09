@@ -5,8 +5,8 @@
 Every job waits in a queue.
 A queue runs its jobs in order, and you decide how many of them it runs at the same time.
 
-Most people only need the default queue, but separate queues are useful when you want different rules for different work, e.g.
-a `night` queue that runs two encodes at once, or a queue for one show that you can pause on its own.
+Most people only need the default queue, but separate queues are useful when you want different rules for different work,
+for example a `night` queue that runs two encodes at once, or a queue for one show that you can pause on its own.
 
 A queue is created the first time you add a job to it,
 or with `kaze queue NAME`.
@@ -53,8 +53,8 @@ This process can start in three ways:
     It is the same work, but it ends when nothing more can run, or when you press ++ctrl+c++.
 
 A background process exits by itself once no job is left to run and no TUI is connected to it.
-Since only one process can run jobs, a second `kaze run` while another one is active stops with an error;
-the TUI, `kaze add` or `kaze batch` can add jobs to the running one instead.
+Since only one process can run jobs, a second `kaze run` while another one is active stops with an error.
+The TUI, `kaze add` or `kaze batch` can add jobs to the running one instead.
 
 `kaze jobs` tells you whether a process is running and where.
 `kaze stop` stops it.
@@ -90,8 +90,8 @@ Kazé only shuts down if at least one job has run while the option was on,
 and never after you stop the jobs yourself, because it takes it that you are there.
 
 The shutdown starts after 60 seconds, and you can cancel it with `shutdown /a` on Windows or `shutdown -c` on Linux.
-On Linux, your user may need the right to shut the computer down;
-if the system refuses, Kazé writes the error to `daemon.log`.
+On Linux, your user may need the right to shut the computer down.
+If the system refuses, Kazé writes the error to `daemon.log`.
 
 Kazé cannot shut down a Mac.
 

@@ -14,8 +14,8 @@ It must be Python 3.12 or newer. To read a script, Kazé starts a small worker w
 
 Kazé also needs the programs that do the actual work:
 
-- the encoders you plan to use: `x264`, `x265`, `flac`, `opusenc` or `qaac64`;
-- `mkvmerge`, from MKVToolNix, if you want Kazé to mux the tracks into an MKV file.
+- the encoders you plan to use (`x264`, `x265`, `flac`, `opusenc` or `qaac64`)
+- `mkvmerge`, from MKVToolNix, if you want Kazé to mux the tracks into an MKV file
 
 [Getting the programs](encoders.md#getting-the-programs) tells you where to download each of them.
 
@@ -35,13 +35,12 @@ That screen also shows whether Kazé can find each tool.
 
 ## Which Python runs your script
 
-Kazé tries to find the right Python by itself.
-If your script has a `.venv` or `venv` folder next to it, or in a parent folder, Kazé uses that one.
-Otherwise it uses the last Python that worked for the same folder,
-and as a last resort the `default_python` of your settings.
+Kazé tries to find the right Python by itself, from a venv next to the script,
+the last Python that worked for the same folder, or the `default_python` of your settings.
+[Where Kazé looks](configuration/where-kaze-looks.md#python) gives the full order.
 
-If you do not use virtual environments, the simplest choice is to set `default_python` once.
-You can do it in the Settings screen of the TUI (`/settings`), or in `settings.toml`.
+If you do not use virtual environments, the simplest choice is to set `default_python` once,
+in the Settings screen of the TUI (`/settings`) or in `settings.toml`.
 
 ```toml
 default_python = "C:/Python/Python313/python.exe"
@@ -75,13 +74,9 @@ The TUI is the easiest place to start. You open it in the folder of your script.
 kaze
 ```
 
-The `/` key shows the commands, and `/new` is the one that builds a job.
-It asks for the script first, then checks the Python that will run it and shows its Python and VapourSynth versions.
-
-Next, Kazé loads the script and lists its outputs.
-It selects the audio outputs and the first video output for you, with x265 for video and flac for audio,
-and you can change the encoder or the language of each output there.
-The last step asks for the job name, the name of the MKV file and the queue.
+The `/` key shows the commands, and `/new` builds a job in four steps, from the script to the queue.
+[The New job screen](tui.md#new-job) describes each step.
+It selects the audio outputs and the first video output for you, with x265 for video and flac for audio.
 
 **Add job** puts the job in the queue.
 The TUI starts the background process by itself, so the job starts right away, and `/jobs` shows its progress.
@@ -97,7 +92,7 @@ raw/ep01_1.flac      the audio track
 
 The track files stay after the mux, which is handy if you want to check them
 or [patch a few frames](fixing.md#patch-frames-of-a-finished-encode) later.
-If you would rather have them deleted, you can untick "Keep the encoded tracks after muxing" in the last step.
+If you would rather have them deleted, untick "Keep the encoded tracks after muxing" in the last step of `/new`.
 Kazé then also removes the `raw` folder when it is empty.
 
 You can close the TUI while the job runs. Kazé asks whether to keep the job running in the background,
@@ -129,7 +124,7 @@ output = "Show - 01.mkv"
 
 Each `[[track]]` encodes one output, which you pick with `node`, the same index as in `set_output()`.
 The `[mux]` table then puts the encoded tracks into one MKV file.
-If you want the track files deleted after the mux, you can add `keep_intermediates = false` to it.
+[Job files](configuration/job-files.md) lists every key of a job file.
 
 Job files are useful when you want to keep a job, edit it in a text editor, or reuse it later.
 `kaze template ep01.toml` writes a job file where every field is listed and explained in comments,
