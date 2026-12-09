@@ -268,18 +268,14 @@ class NewJobScreen(KazeScreen):
             self._choose_python(int(event.option.id))
 
     def action_toggle_node(self) -> None:
-        index = self._selected_node()
+        index = self._usable_node()
         if index is None:
-            return
-        problem = node_problem(self._outputs[index])
-        if problem:
-            self.notify(f"Output {index} cannot be encoded: {problem}", severity="warning")
             return
         self._choices[index].use = not self._choices[index].use
         self._update_node_row(index)
 
     def action_pick_encoder(self) -> None:
-        index = self._selected_node()
+        index = self._usable_node()
         if index is None:
             return
 
@@ -292,7 +288,7 @@ class NewJobScreen(KazeScreen):
         self.app.push_screen(ChoiceDialog(f"Encoder for output {index} ({kind})", self._encoder_choices(kind)), apply)
 
     def action_set_language(self) -> None:
-        index = self._selected_node()
+        index = self._usable_node()
         if index is None:
             return
 
@@ -597,21 +593,26 @@ class NewJobScreen(KazeScreen):
 
     def _node_cells(self, index: int) -> tuple[str | Text, ...]:
         node, choice = self._outputs[index], self._choices[index]
-        use = Text("yes" if choice.use else "no")
         if node_problem(node):
-            use = Text("blocked", theme_color(self.app, "$error"))
-        return (
-            use,
-            str(index),
-            node["kind"],
-            Text(describe_node(node)),
-            Text(choice.encoder_label),
-            choice.meta.language or "",
-        )
+            use, encoder, language = Text("blocked", theme_color(self.app, "$error")), "", ""
+        else:
+            use, encoder, language = Text("yes" if choice.use else "no"), choice.encoder_label, choice.meta.language
+        return (use, str(index), node["kind"], Text(describe_node(node)), Text(encoder), language or "")
 
     def _selected_node(self) -> int | None:
         key = selected_row_key(self.query_one("#nodes", DataTable))
         return None if key is None else int(key)
+
+    def _usable_node(self) -> int | None:
+        """Return the selected output, or warn and return None when it cannot be encoded."""
+        index = self._selected_node()
+        if index is None:
+            return None
+        problem = node_problem(self._outputs[index])
+        if problem:
+            self.notify(f"Output {index} cannot be encoded: {problem}", severity="warning")
+            return None
+        return index
 
     def _show_node_details(self) -> None:
         panel = self.query_one("#node-details", Static)
@@ -633,7 +634,7 @@ class NewJobScreen(KazeScreen):
         for column, value in zip(
             ("use", "node", "kind", "details", "encoder", "language"), self._node_cells(index), strict=True
         ):
-            table.update_cell(str(index), column, value)
+            table.update_cell(str(index), column, value, update_width=True)
 
     def _submit_nodes(self) -> None:
         if not any(choice.use for choice in self._choices.values()):

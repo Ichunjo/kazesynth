@@ -6,8 +6,7 @@ from pathlib import Path
 
 import pytest
 from textual.command import CommandList, CommandPalette
-from textual.pilot import Pilot
-from textual.widgets import HelpPanel, OptionList
+from textual.widgets import HelpPanel
 
 from kazesynth.client import RemoteScheduler
 from kazesynth.config import Settings
@@ -25,15 +24,7 @@ from kazesynth.ui.screens.queues import QueuesScreen
 from kazesynth.ui.screens.settings import SettingsScreen
 
 from ..helpers import FAKES, PATTERNS, PowerRecorder, SchedulerRecorder, failing_spec, slow_spec
-from .helpers import HOSTS, SIZE, connected, header_ready, make_app, notifications, wait_for
-
-
-async def choose(pilot: Pilot[None], app: KazeApp, key: str) -> None:
-    """Pick ``key`` in the open ChoiceDialog."""
-    await wait_for(pilot, lambda: isinstance(app.screen, ChoiceDialog))
-    choices = app.screen.query_one("#choices", OptionList)
-    choices.highlighted = choices.get_option_index(key)
-    choices.action_select()
+from .helpers import HOSTS, SIZE, choose, connected, header_ready, make_app, notifications, wait_for
 
 
 async def test_menu_and_slash_commands(paths: Paths, worker: Path) -> None:

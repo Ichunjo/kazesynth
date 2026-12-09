@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 from textual.pilot import Pilot
-from textual.widgets import Static
+from textual.widgets import OptionList, Static
 
 from kazesynth.config import Settings
 from kazesynth.model import EncoderSettings
@@ -21,6 +21,7 @@ from kazesynth.paths import Paths
 from kazesynth.server import serve_jobs
 from kazesynth.store import Store
 from kazesynth.ui.app import KazeApp
+from kazesynth.ui.dialogs import ChoiceDialog
 
 from ..helpers import FAKES
 
@@ -74,6 +75,14 @@ async def wait_for(pilot: Pilot[None], condition: Callable[[], bool], seconds: f
         if time.monotonic() > deadline:
             raise AssertionError("condition not reached in time")
         await pilot.pause(0.05)
+
+
+async def choose(pilot: Pilot[None], app: KazeApp, key: str) -> None:
+    """Pick ``key`` in the open ChoiceDialog."""
+    await wait_for(pilot, lambda: isinstance(app.screen, ChoiceDialog))
+    choices = app.screen.query_one("#choices", OptionList)
+    choices.highlighted = choices.get_option_index(key)
+    choices.action_select()
 
 
 async def connected(pilot: Pilot[None], app: KazeApp) -> None:

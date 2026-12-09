@@ -28,7 +28,7 @@ from kazesynth.ui.screens.new_job import NewJobScreen
 from kazesynth_worker.protocol import AudioNodeInfo, NodeInfo, VideoNodeInfo
 
 from ..helpers import PATTERNS, SCRIPTS_DIR
-from .helpers import SIZE, connected, header_ready, make_app, wait_for
+from .helpers import SIZE, connected, header_ready, make_app, notifications, wait_for
 
 
 async def test_new_job_wizard_runs_the_job(paths: Paths, tmp_path: Path, worker: Path, vs_python: Path) -> None:
@@ -111,7 +111,9 @@ def _video_node(index: int, fmt: str, problem: str | None) -> VideoNodeInfo:
     )
 
 
-async def test_new_job_nodes_show_problems_outside_the_table(paths: Paths, tmp_path: Path, worker: Path) -> None:
+async def test_new_job_nodes_show_problems_outside_the_table(
+    paths: Paths, tmp_path: Path, worker: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     app = make_app(paths, worker)
     problem = "Y4M needs integer YUV or GRAY, got RGBS"
     outputs: dict[int, NodeInfo] = {
@@ -142,7 +144,9 @@ async def test_new_job_nodes_show_problems_outside_the_table(paths: Paths, tmp_p
         panel = screen.query_one("#node-details", Static)
 
         # At a glance: the Use column and the status line name the blocked output.
+        # It is never encoded, so it shows no encoder.
         assert [str(table.get_cell(str(i), "use")) for i in (0, 1, 2)] == ["yes", "blocked", "yes"]
+        assert [str(table.get_cell(str(i), "encoder")) for i in (0, 1, 2)] == ["preset fv", "", "preset fa"]
         assert problem not in str(table.get_cell("1", "details"))
         status = str(screen.query_one("#nodes-status", Static).render())
         assert status == "3 output(s) in clip.vpy · 1 cannot be encoded (output 1)"
@@ -154,10 +158,14 @@ async def test_new_job_nodes_show_problems_outside_the_table(paths: Paths, tmp_p
         await wait_for(pilot, lambda: str(panel.render()).startswith(f"Cannot be encoded: {problem}\n"))
         assert panel.border_title == "Output 1 (video)"
 
-        # A blocked output cannot be used.
-        await pilot.press("space")
-        await pilot.pause()
+        # A blocked output cannot be used, and it has no encoder or language to choose.
+        messages = notifications(app, monkeypatch)
+        for key in ("space", "e", "l"):
+            await pilot.press(key)
+            await pilot.pause()
+        assert app.screen is screen
         assert not screen._choices[1].use
+        assert messages == [f"Output 1 cannot be encoded: {problem}"] * 3
 
 
 async def test_edit_job_keeps_first_and_last_nodes(paths: Paths, tmp_path: Path, worker: Path) -> None:
