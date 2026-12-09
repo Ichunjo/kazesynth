@@ -195,4 +195,4 @@ def decode_line(line: str) -> Event | None:
     if not isinstance(payload, dict) or not isinstance(payload.get("type"), str):
         return None
 
-    return cast("Event", payload)
+    return cast(Event, payload)

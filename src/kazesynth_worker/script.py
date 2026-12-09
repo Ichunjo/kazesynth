@@ -95,4 +95,5 @@ def frame_props(index: int, clip: vs.VideoNode) -> VideoProps:
         value = props.get(name)
         if isinstance(value, int):
             found[key] = value
-    return cast("VideoProps", found)
+
+    return cast(VideoProps, found)

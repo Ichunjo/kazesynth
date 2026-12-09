@@ -98,7 +98,7 @@ def encode(message: Mapping[str, Any]) -> bytes:
 def decode(line: bytes) -> Message:
     """Raises ValueError when the line is not a JSON object."""
     if isinstance(data := json.loads(line), dict):
-        return cast("Message", data)
+        return cast(Message, data)
 
     raise ValueError(f"expected a JSON object, got {type(data).__name__}")
 

@@ -33,7 +33,7 @@ class KazeScreen(Screen[None]):
 
     @property
     def kaze(self) -> KazeApp:
-        return cast("KazeApp", self.app)
+        return cast(KazeApp, self.app)
 
     def action_back(self) -> None:
         self.app.pop_screen()

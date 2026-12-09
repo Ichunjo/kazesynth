@@ -88,7 +88,7 @@ def _stdin_lines() -> Iterator[bytes]:
         while True:
             try:
                 # Without a size, it returns (bytes available, bytes left in the message).
-                available = cast("int", _winapi.PeekNamedPipe(handle)[0])
+                available = cast(int, _winapi.PeekNamedPipe(handle)[0])
             except OSError:
                 # The supervisor closed its end, or stdin is not a pipe.
                 return

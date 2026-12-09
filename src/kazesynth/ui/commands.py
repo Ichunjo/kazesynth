@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import NamedTuple, cast, override
+from typing import NamedTuple, override
 
 from textual.command import DiscoveryHit, Hit, Hits, Provider
 
@@ -39,4 +39,4 @@ class SlashCommands(Provider):
                 yield Hit(score, f"/{command.name}", self._callback(command), help=command.help)
 
     def _callback(self, command: AppCommand) -> Callable[[], object]:
-        return cast("Callable[[], object]", getattr(self.app, f"action_{command.action}"))
+        return getattr(self.app, f"action_{command.action}")
