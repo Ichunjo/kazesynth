@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import hmac
 import logging
+import math
 import os
 import secrets
 import subprocess
@@ -111,10 +112,12 @@ class JobServer:
         When the shutdown is armed and a job has run, an idle process returns at once and shuts the computer down.
         """
 
-        def keep_alive() -> bool:
+        def keep_alive() -> float:
             if grace is None or self._shutdown_due():
-                return False
-            return self.client_count > 0 or time.monotonic() - self.last_seen < grace
+                return 0.0
+            if self.client_count > 0:
+                return math.inf
+            return self.last_seen + grace - time.monotonic()
 
         run = self._run = asyncio.create_task(self.scheduler.run(until_idle=True, keep_alive=keep_alive))
         watch = asyncio.create_task(self._watch_settings())
@@ -204,6 +207,8 @@ class JobServer:
             if writer in self._clients:
                 self._clients.discard(writer)
                 self.last_seen = time.monotonic()
+                if not self._clients:  # the grace time starts now, not at the next poll
+                    self.scheduler.wake()
             writer.close()
 
     def _accept(self, hello: Message, writer: asyncio.StreamWriter) -> bool:

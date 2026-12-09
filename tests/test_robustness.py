@@ -16,6 +16,7 @@ import pytest
 
 from kazesynth.adapters import ADAPTERS
 from kazesynth.cli import main
+from kazesynth.cli.cmd import daemon as daemon_cmd
 from kazesynth.config import Settings
 from kazesynth.control import read_info
 from kazesynth.lock import InstanceLock
@@ -211,13 +212,14 @@ def test_run_in_background_outlives_the_command(capsys: pytest.CaptureFixture[st
             os.kill(info.pid, signal.SIGTERM)
 
 
-def test_second_daemon_is_refused() -> None:
+def test_second_daemon_is_refused(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    # The second daemon runs in this process, so it can give up on the lock sooner than 5 seconds.
+    monkeypatch.setattr(daemon_cmd, "LOCK_WAIT", 0.1)
     first = subprocess.Popen(_kaze("daemon", "--grace", "60"), stderr=subprocess.DEVNULL)
     try:
         _wait_for_daemon_file()
-        second = subprocess.run(_kaze("daemon"), capture_output=True, text=True, timeout=60, check=False)
-        assert second.returncode == 1
-        assert "already running jobs" in second.stderr
+        assert main(["daemon"]) == 1
+        assert "already running jobs" in capsys.readouterr().err
         assert main(["stop"]) == 0
         assert first.wait(timeout=15) == 0
     finally:
@@ -228,7 +230,7 @@ def test_second_daemon_is_refused() -> None:
 def test_daemon_exits_when_idle() -> None:
     daemon = subprocess.Popen(_kaze("daemon", "--grace", "0.2"), stderr=subprocess.DEVNULL)
     try:
-        # No client and nothing to run: it exits after the grace time (and at most one poll).
+        # No client and nothing to run: it exits when the grace time ends, without waiting for the next poll.
         assert daemon.wait(timeout=30) == 0
     finally:
         if daemon.poll() is None:

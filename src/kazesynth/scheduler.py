@@ -276,28 +276,36 @@ class Scheduler:
         self._settings = settings
         self._wake.set()
 
-    async def run(self, *, until_idle: bool = False, keep_alive: Callable[[], bool] | None = None) -> None:
+    def wake(self) -> None:
+        self._wake.set()
+
+    async def run(self, *, until_idle: bool = False, keep_alive: Callable[[], float] | None = None) -> None:
         """
         Start jobs as queues allow.
         Cancelling this coroutine cancels the running jobs.
 
-        With ``until_idle``, return when nothing can run and ``keep_alive()`` is False.
-        ``keep_alive`` is checked at least every ``poll_interval``.
+        With ``until_idle``, return when nothing can run and ``keep_alive()`` is 0 or less.
+        ``keep_alive()`` returns how many more seconds an idle scheduler stays.
+        It is checked again after that time, at the latest after ``poll_interval``, or on ``wake()``.
         """
         # A new Event per run: an asyncio.Event belongs to the first loop that waits on it.
         self._wake = asyncio.Event()
         self._store.recover_interrupted()
-        keep_alive = keep_alive or (lambda: False)
+        keep_alive = keep_alive or (lambda: 0.0)
         try:
             while True:
                 self._wake.clear()
                 self._start_ready_jobs()
 
-                if until_idle and not self._active and not keep_alive():
-                    return
+                wait = self._poll_interval
+                if until_idle and not self._active:
+                    stay = keep_alive()
+                    if stay <= 0:
+                        return
+                    wait = min(wait, stay)
 
                 with contextlib.suppress(TimeoutError):
-                    async with asyncio.timeout(self._poll_interval):
+                    async with asyncio.timeout(wait):
                         await self._wake.wait()
         finally:
             running = [active.task for active in self._active.values() if active.task is not None]

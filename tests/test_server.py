@@ -154,7 +154,7 @@ async def test_only_one_host(host: Paths, worker: Path) -> None:
 
 
 async def test_idle_host_waits_for_its_clients(paths: Paths, worker: Path) -> None:
-    task = await start_host(paths, worker, grace=0.2)
+    task = await start_host(paths, worker, grace=0.2, poll_interval=60)
     client = await connected(paths)
     with pytest.raises(TimeoutError):
         # Longer than the grace time: a connected client keeps the host alive.

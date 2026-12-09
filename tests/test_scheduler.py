@@ -267,7 +267,7 @@ async def test_cancel_running_job_does_not_stop_queue(
 
 async def test_pause_and_resume_job(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
     h = Harness(paths, worker, Settings())
-    job_id = h.scheduler.add_job(slow_spec(vs_python, tmp_path / "a", "a"))
+    job_id = h.scheduler.add_job(slow_spec(vs_python, tmp_path / "a", "a", frames=1500))
 
     def last_frame() -> int:
         frames = [e.event.frame for e in h.events if isinstance(e, TaskOutput) and isinstance(e.event, Progress)]
@@ -303,9 +303,9 @@ def _annexb_spec(vs_python: Path, out: Path, frames: int) -> JobSpec:
 async def test_continue_encodes_only_the_rest(vs_python: Path, worker: Path, paths: Paths, tmp_path: Path) -> None:
     h = Harness(paths, worker, Settings())
     out = tmp_path / "out"
-    job_id = h.scheduler.add_job(_annexb_spec(vs_python, out, 600))
+    job_id = h.scheduler.add_job(_annexb_spec(vs_python, out, 300))
     runner = asyncio.create_task(h.scheduler.run(until_idle=True))
-    await h.wait_until(lambda: any(frame >= 200 for frame in h.frames(job_id)))
+    await h.wait_until(lambda: any(frame >= 100 for frame in h.frames(job_id)))
     await h.scheduler.cancel_job(job_id)
     await runner
     assert h.job_states(job_id)[-1] == State.CANCELLED
@@ -321,12 +321,12 @@ async def test_continue_encodes_only_the_rest(vs_python: Path, worker: Path, pat
 
     assert h.job_states(job_id)[-1] == State.DONE
     log = (paths.logs / f"job-{job_id}" / "task-0.log").read_text(encoding="utf-8")
-    assert f"=== continue: frame {start} of 600, into v.part1.264" in log
+    assert f"=== continue: frame {start} of 300, into v.part1.264" in log
     frames = h.frames(job_id)
     assert frames[0] >= start, "progress counts from frame 0 of the clip"
-    assert frames[-1] == 600
+    assert frames[-1] == 300
     # The first run wrote frames 0 to start - 1. The continue wrote the rest, numbered from 0.
-    assert payloads((out / "v.264").read_bytes()) == [*range(start), *range(600 - start)]
+    assert payloads((out / "v.264").read_bytes()) == [*range(start), *range(300 - start)]
     assert sorted(path.name for path in out.iterdir()) == ["v.264"]
 
 
@@ -469,17 +469,18 @@ def test_patch_job_checks_the_job(worker: Path, paths: Paths, tmp_path: Path) ->
 
 async def test_keep_alive_holds_an_idle_scheduler(worker: Path, paths: Paths) -> None:
     h = Harness(paths, worker, Settings())
-    scheduler = Scheduler(h.store, Settings(), h.paths, worker, adapters=FAKES, poll_interval=0.01)
+    # Longer than the timeout below: the scheduler checks again when keep_alive() says, not at the next poll.
+    scheduler = Scheduler(h.store, Settings(), h.paths, worker, adapters=FAKES, poll_interval=60)
     checks = 0
 
-    def keep_alive() -> bool:
+    def keep_alive() -> float:
         nonlocal checks
         checks += 1
-        return checks < 5
+        return 0.01 if checks < 5 else 0.0
 
     async with asyncio.timeout(10):
         await scheduler.run(until_idle=True, keep_alive=keep_alive)
-    assert checks == 5, "an idle scheduler returns only when keep_alive() is False"
+    assert checks == 5, "an idle scheduler returns only when keep_alive() is 0"
 
 
 @pytest.mark.skipif(

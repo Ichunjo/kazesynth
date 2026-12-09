@@ -200,23 +200,25 @@ def failing_spec(tmp_path: Path) -> JobSpec:
     )
 
 
-def slow_spec(vs_python: Path, out: Path, name: str = "slow") -> JobSpec:
-    """One video track that takes a few seconds."""
+def slow_spec(vs_python: Path, out: Path, name: str = "slow", frames: int = 3000) -> JobSpec:
+    """One video track. The default 3000 frames take about two seconds."""
     return JobSpec(
         name=name,
         script=LONG,
         python=vs_python,
-        script_args={"frames": "3000"},
+        script_args={"frames": str(frames)},
         tracks=(
             TrackSpec(node=0, encoder=EncoderSettings("fake-video", options={"chunk-delay": 0.01}), output=out / "v"),
         ),
     )
 
 
-async def start_host(paths: Paths, worker: Path, *, grace: float | None = 60.0) -> asyncio.Task[None]:
+async def start_host(
+    paths: Paths, worker: Path, *, grace: float | None = 60.0, poll_interval: float = 0.05
+) -> asyncio.Task[None]:
     """Run ``serve_jobs`` as a task. Returns once clients can connect."""
     host = asyncio.create_task(
-        serve_jobs(paths, Settings(), worker, background=True, grace=grace, adapters=FAKES, poll_interval=0.05)
+        serve_jobs(paths, Settings(), worker, background=True, grace=grace, adapters=FAKES, poll_interval=poll_interval)
     )
     async with asyncio.timeout(10):
         while read_info(paths.daemon_file) is None:
