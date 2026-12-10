@@ -40,7 +40,7 @@ They take the same keys as global presets, plus `preset`.
 
 | Key          | Meaning                                                             |
 | ------------ | ------------------------------------------------------------------- |
-| `preset`     | A global preset to build on. Without it, `tool` is required.        |
+| `preset`     | A preset to build on. Without it, `tool` is required.               |
 | `tool`       | The encoder.                                                        |
 | `binary`     | The encoder executable. A relative path starts at the project file. |
 | `options`    | Encoder options.                                                    |
@@ -54,14 +54,20 @@ options = { preset = "slower", crf = 15 }
 [presets.x265-slow]
 preset = "x265-slow"     # the global preset with the same name
 options = { crf = 20 }   # replaces only crf
+
+[presets.x265-grain]
+preset = "x265-show"     # the project preset above
+options = { aq-mode = 3 }
 ```
 
 A project preset wins over a global preset with the same name. That is how the second preset above works.
 Inside this project, `x265-slow` means the global `x265-slow` with a different `crf`.
 The TUI shows this in the Source column of `/presets`, as "project, hides global" or "project, based on x265-slow".
 
-The base of a project preset must be a global preset, not another project preset.
-When you change the global preset, the project presets built on it change too.
+A project preset can also build on another project preset, as `x265-grain` does above.
+As for a track, the project preset wins over a global preset with the same name,
+unless the base has the name of the preset itself, like `x265-slow`.
+When you change a base, the presets built on it change too.
 
 Kazé never writes to the project file, so the TUI can show and copy project presets but not change them.
 To change one, you edit the file.
@@ -73,7 +79,7 @@ When a track names a preset, it can still adjust it:
 - its `options` replace the preset options with the same name, and leave the others
 - its `extra_args` come after the `extra_args` of the preset
 
-The same rules apply when a project preset builds on a global one.
+The same rules apply when a project preset builds on another preset.
 
 A track that uses a preset cannot also set `tool` or `binary`. If you need another binary, make another preset.
 

@@ -183,7 +183,7 @@ GLOBAL_PRESETS = {
 }
 
 
-def test_project_preset_builds_on_a_global_preset(tmp_path: Path) -> None:
+def test_project_preset_builds_on_a_preset(tmp_path: Path) -> None:
     (tmp_path / "kaze.toml").write_text(
         '[presets.x265-slow]\npreset = "x265-slow"\noptions = { crf = 20 }\n'
         '[presets.grain]\npreset = "x265-slow"\noptions = { aq-mode = 3 }\nextra_args = ["--tune", "grain"]\n',
@@ -200,12 +200,33 @@ def test_project_preset_builds_on_a_global_preset(tmp_path: Path) -> None:
         "grain": EncoderSettings(
             tool="x265",
             binary="x265-mod",
-            options={"preset": "slow", "crf": 18, "aq-mode": 3},
+            options={"preset": "slow", "crf": 20, "aq-mode": 3},
             extra_args=("--no-sao", "--tune", "grain"),
         ),
-    }, "options replace the same global options, and extra_args come after the global ones"
+    }, "options replace the same options of the base, and extra_args come after the ones of the base"
     assert project.bases == {"x265-slow": "x265-slow", "grain": "x265-slow"}
     assert GLOBAL_PRESETS["x265-slow"].options == {"preset": "slow", "crf": 18}, "the global preset does not change"
+
+
+def test_project_preset_chain_keeps_file_order(tmp_path: Path) -> None:
+    (tmp_path / "kaze.toml").write_text(
+        '[presets.c]\npreset = "b"\nextra_args = ["--c"]\n'
+        '[presets.b]\npreset = "a"\noptions = { crf = 16 }\n'
+        '[presets.a]\npreset = "x265-slow"\noptions = { crf = 14, aq-mode = 3 }\n',
+        encoding="utf-8",
+    )
+
+    project = ProjectConfig.find(tmp_path, GLOBAL_PRESETS)
+
+    assert project is not None
+    assert list(project.presets) == ["c", "b", "a"], "a base can come later in the file"
+    assert project.presets["c"] == EncoderSettings(
+        tool="x265",
+        binary="x265-mod",
+        options={"preset": "slow", "crf": 16, "aq-mode": 3},
+        extra_args=("--no-sao", "--c"),
+    )
+    assert project.bases == {"c": "b", "b": "a", "a": "x265-slow"}
 
 
 @pytest.mark.parametrize(
@@ -232,8 +253,9 @@ def test_project_job_templates(tmp_path: Path, name: str, text: str) -> None:
         ("kaze.toml", "[jobs]\nshow = 3", r"\[jobs\]: `show` must be a table"),
         ("kaze.toml", '[presets.a]\npreset = "nope"', r"unknown preset 'nope' \(known presets: x265-slow\)"),
         ("kaze.toml", '[presets.a]\npreset = "x265-slow"\ntool = "x265"', "either `preset`"),
-        ("kaze.toml", '[presets.a]\npreset = "b"\n[presets.b]\ntool = "flac"', "'b' is a project preset"),
-        ("kaze.toml", '[presets.a]\npreset = "a"', "'a' is a project preset"),
+        ("kaze.toml", '[presets.a]\npreset = "a"', r"\[presets\] \[a\]: unknown preset 'a'"),
+        ("kaze.toml", '[presets.a]\npreset = "b"\n[presets.b]\npreset = "a"', r"\[presets\]: .* loop: a -> b -> a"),
+        ("kaze.toml", '[presets.a]\npreset = "b"\n[presets.b]\npreset = "no"', r"\[b\]: unknown preset 'no'"),
         ("kaze.toml", 'theme = "nord"', r"kaze.toml: unknown key\(s\) theme"),
         ("kaze.toml", "presets = 3", "`presets` must be a table"),
         ("kaze.toml", '[presets.a]\ntool = "x265"\ncolour = "red"', r"\[presets\] \[a\]: unknown key\(s\) colour"),

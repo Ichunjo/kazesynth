@@ -333,7 +333,7 @@ async def test_project_presets_are_listed_but_never_changed(
     assert project_file.read_text(encoding="utf-8") == content
 
 
-async def test_project_preset_follows_its_global_base(paths: Paths, tmp_path: Path, worker: Path) -> None:
+async def test_project_preset_follows_its_base(paths: Paths, tmp_path: Path, worker: Path) -> None:
     project = tmp_path / "show"
     project.mkdir()
     (project / "kaze.toml").write_text(
@@ -351,9 +351,9 @@ async def test_project_preset_follows_its_global_base(paths: Paths, tmp_path: Pa
         await wait_for(pilot, lambda: table.row_count == 2)
         assert table.get_cell("fv", "source") == "project, hides global, based on fv"
         assert table.get_cell("grain", "source") == "project, based on fv"
-        assert app.presets["grain"] == EncoderSettings("fake-video", options={"aq": 1})
+        assert app.presets["grain"] == EncoderSettings("fake-video", options={"crf": 22, "aq": 1})
 
         save_preset(app.paths.presets_dir, "fv", EncoderSettings("fake-video", options={"preset": "slow"}))
         app.reload_presets()
         assert app.presets["fv"].options == {"preset": "slow", "crf": 22}
-        assert app.presets["grain"].options == {"preset": "slow", "aq": 1}
+        assert app.presets["grain"].options == {"preset": "slow", "crf": 22, "aq": 1}

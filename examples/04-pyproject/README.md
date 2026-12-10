@@ -38,7 +38,7 @@ It shows two kinds of project presets:
 - `opus-show` builds on the global preset `opus` and replaces only `bitrate`.
   It needs `opus.toml` from [config/presets](../config/presets) in `<config>/presets`.
 
-A project preset can only build on a global preset, not on another project preset.
+A project preset can also build on another project preset.
 
 ## One script, many episodes
 

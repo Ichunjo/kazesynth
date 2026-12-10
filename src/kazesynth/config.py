@@ -288,12 +288,15 @@ options = { preset = "slower", crf = 15 }
 # binary = "tools/x265.exe"            # Default: [tools] in the settings, then PATH.
 # extra_args = []                      # Encoder arguments, passed unchanged.
 
-# A preset can build on a global preset, from <config>/presets.
-# options then replace the same options, and extra_args come after the global arguments.
-# The base must be a global preset, not another project preset.
+# A preset can build on another preset of this file, or on a global preset from <config>/presets.
+# options then replace the same options, and extra_args come after the arguments of the base.
 # [presets.x265-slow]
-# preset = "x265-slow"
+# preset = "x265-slow"                 # The global x265-slow.
 # options = { crf = 20 }
+
+# [presets.x265-grain]
+# preset = "x265-show"                 # The project preset above.
+# options = { aq-mode = 3 }
 
 # A job template: a job file with {placeholders} in its strings, and an optional queue.
 # "kaze batch show ep=01..12" makes 12 jobs.
@@ -359,10 +362,13 @@ class ProjectConfig(NamedTuple):
     presets: Mapping[str, EncoderSettings]
     """
     Win over the global presets with the same name.
-    A preset that builds on a global preset is already merged with it.
+    A preset that builds on another preset is already merged with it.
     """
     bases: Mapping[str, str] = {}
-    """The global preset that a project preset builds on, by project preset name."""
+    """
+    The preset that a project preset builds on, by project preset name.
+    It is a project preset, unless it has the name of the project preset itself.
+    """
     jobs: Mapping[str, Table] = {}
     """
     Job templates, by name, as they are in the file.
@@ -376,7 +382,7 @@ class ProjectConfig(NamedTuple):
 
         In one folder, ``kaze.toml`` wins over ``pyproject.toml``.
         A ``pyproject.toml`` without ``[tool.kaze]`` does not count.
-        A project preset can build on one of ``global_presets``.
+        A project preset can build on another project preset or on one of ``global_presets``.
         """
         folder = folder.resolve()
         for candidate in (folder, *folder.parents):
@@ -400,21 +406,32 @@ class ProjectConfig(NamedTuple):
 
         table.check_keys({"presets", "jobs"})
         presets_table = table.table("presets")
-        presets: dict[str, EncoderSettings] = {}
+        names = presets_table.names()
+        resolved: dict[str, EncoderSettings] = {}
         bases: dict[str, str] = {}
-        for name in presets_table.names():
+        chain: list[str] = []
+
+        def resolve(name: str) -> EncoderSettings:
+            if name in resolved:
+                return resolved[name]
+            if name in chain:
+                loop = " -> ".join([*chain[chain.index(name) :], name])
+                raise ConfigError(f"{presets_table.where}: presets build on each other in a loop: {loop}")
+
             preset = presets_table.table(name)
             preset.check_keys(PRESET_KEYS)
             base = preset.string_or_none("preset")
+            available = global_presets
             if base is not None:
-                # Only global presets: no chains, and no loops.
-                if base not in global_presets and base in presets_table.names():
-                    raise ConfigError(
-                        f"{preset.where}: {base!r} is a project preset. "
-                        "A project preset can only build on a global preset"
-                    )
                 bases[name] = base
-            presets[name] = resolve_encoder(preset, global_presets, path.parent)
+                if base != name and base in names:
+                    chain.append(name)
+                    available = {base: resolve(base)}
+                    chain.pop()
+            resolved[name] = resolve_encoder(preset, available, path.parent)
+            return resolved[name]
+
+        presets = {name: resolve(name) for name in names}
 
         jobs_table = table.table("jobs")
         jobs = {name: jobs_table.table(name) for name in jobs_table.names()}

@@ -106,7 +106,8 @@ def test_project_template(tmp_path: Path) -> None:
 def test_project_template_settings_load_when_uncommented(tmp_path: Path) -> None:
     (tmp_path / "kaze.toml").write_text(_uncomment(PROJECT_TEMPLATE), encoding="utf-8")
     project = _project(tmp_path, {"x265-slow": EncoderSettings("x265", options={"preset": "slow"})})
-    assert project.bases == {"x265-slow": "x265-slow"}
+    assert project.bases == {"x265-slow": "x265-slow", "x265-grain": "x265-show"}
+    assert project.presets["x265-grain"].options == {"preset": "slower", "crf": 15, "aq-mode": 3}
     assert template_queue(project.jobs["show"]) == "show"
 
     [spec] = expand(project, "show", {"ep": ["01"]}, {}, ADAPTERS)

@@ -174,7 +174,7 @@ The Source column tells you where each one comes from:
 - a global preset from your config folder
 - a project preset
 - a project preset that hides a global one with the same name
-- a project preset based on a global one
+- a project preset based on another preset
 
 | Key            | Action            |
 | -------------- | ----------------- |
