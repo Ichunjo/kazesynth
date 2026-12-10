@@ -18,7 +18,7 @@ from kazesynth.ui.base import selected_row_key
 from kazesynth.ui.dialogs import ChoiceDialog, ConfirmDialog, PromptDialog
 from kazesynth.ui.screens.presets import ARGS_WIDTH, PresetEditScreen, PresetsScreen
 
-from .helpers import SIZE, make_app, notifications, wait_for
+from .helpers import SIZE, confirm, make_app, notifications, wait_for
 
 
 async def test_create_and_delete_preset(paths: Paths, worker: Path) -> None:
@@ -79,8 +79,7 @@ async def test_create_and_delete_preset(paths: Paths, worker: Path) -> None:
         table = app.screen.query_one("#presets", DataTable)
         table.move_cursor(row=table.get_row_index("x265-test"))
         await pilot.press("x")
-        await wait_for(pilot, lambda: isinstance(app.screen, ConfirmDialog))
-        await pilot.click("#ok")
+        await confirm(pilot, app)
         await wait_for(pilot, lambda: not path.exists())
         assert "x265-test" not in app.presets
 
@@ -233,8 +232,7 @@ async def test_presets_list_keeps_the_cursor_on_the_edited_preset(paths: Paths, 
         # After a delete, the cursor stays on the same row, so it is on the next preset.
         table.move_cursor(row=table.get_row_index("b"))
         await pilot.press("x")
-        await wait_for(pilot, lambda: isinstance(app.screen, ConfirmDialog))
-        await pilot.click("#ok")
+        await confirm(pilot, app)
         await wait_for(pilot, lambda: table.row_count == 2)
         assert selected_row_key(table) == "c"
 
@@ -268,8 +266,7 @@ async def test_delete_preset_with_a_name_the_editor_would_refuse(paths: Paths, w
         table = app.screen.query_one("#presets", DataTable)
         table.move_cursor(row=table.get_row_index("my preset"))
         await pilot.press("x")
-        await wait_for(pilot, lambda: isinstance(app.screen, ConfirmDialog))
-        await pilot.click("#ok")
+        await confirm(pilot, app)
         await wait_for(pilot, lambda: not path.exists())
 
 

@@ -11,10 +11,10 @@ from textual.widgets import Checkbox, DataTable, Input, Select
 from kazesynth.config import Settings
 from kazesynth.model import OnDone
 from kazesynth.paths import Paths
-from kazesynth.ui.dialogs import ConfirmDialog, PromptDialog
+from kazesynth.ui.dialogs import PromptDialog
 from kazesynth.ui.screens.settings import SettingsScreen
 
-from .helpers import SIZE, make_app, wait_for
+from .helpers import SIZE, confirm, make_app, wait_for
 
 
 async def test_settings_save_asks_before_dropping_comments(paths: Paths, worker: Path) -> None:
@@ -28,8 +28,7 @@ async def test_settings_save_asks_before_dropping_comments(paths: Paths, worker:
         await pilot.pause()
         app.screen.query_one("#max-parallel", Input).value = "2"
         await pilot.press("ctrl+s")
-        await wait_for(pilot, lambda: isinstance(app.screen, ConfirmDialog))
-        await pilot.click("#ok")
+        await confirm(pilot, app)
         await wait_for(pilot, lambda: app.settings.max_parallel_jobs == 2)
     data = tomllib.loads(app.paths.settings_file.read_text(encoding="utf-8"))
     assert data["max_parallel_jobs"] == 2

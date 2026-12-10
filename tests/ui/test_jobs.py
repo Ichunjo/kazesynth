@@ -23,7 +23,7 @@ from kazesynth.ui.screens.jobs import JobDetailScreen, JobsScreen, TaskLog
 from kazesynth.ui.screens.queues import QueuesScreen
 
 from ..helpers import FAKES, LONG, PATTERNS
-from .helpers import SIZE, connected, footer_keys, make_app, notifications, wait_for
+from .helpers import SIZE, confirm, connected, footer_keys, make_app, notifications, wait_for
 
 
 async def test_delete_queue(paths: Paths, tmp_path: Path, worker: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -48,16 +48,14 @@ async def test_delete_queue(paths: Paths, tmp_path: Path, worker: Path, monkeypa
         # An empty queue is deleted after the confirm.
         table.move_cursor(row=table.get_row_index("empty"))
         await pilot.press("x")
-        await wait_for(pilot, lambda: isinstance(app.screen, ConfirmDialog))
-        await pilot.click("#ok")
+        await confirm(pilot, app)
         await wait_for(pilot, lambda: table.row_count == 2)
         assert app.store.get_queue("empty") is None
 
         # A queue with a job stays.
         table.move_cursor(row=table.get_row_index("night"))
         await pilot.press("x")
-        await wait_for(pilot, lambda: isinstance(app.screen, ConfirmDialog))
-        await pilot.click("#ok")
+        await confirm(pilot, app)
         await wait_for(pilot, lambda: any("still has jobs" in warning for warning in warnings))
         assert table.row_count == 2
         assert app.store.get_queue("night") is not None
@@ -271,9 +269,7 @@ async def test_remove_done_jobs(paths: Paths, tmp_path: Path, worker: Path, monk
         await wait_for(pilot, lambda: table.row_count == 3)
 
         await pilot.press("X")
-        await wait_for(pilot, lambda: isinstance(app.screen, ConfirmDialog) and bool(app.screen.query(".dialog-text")))
-        assert "the 2 done jobs" in str(app.screen.query_one(".dialog-text", Static).render())
-        await pilot.click("#ok")
+        assert "the 2 done jobs" in await confirm(pilot, app)
         await wait_for(pilot, lambda: table.row_count == 1)
         assert [job.id for job in app.store.list_jobs()] == [job_ids[1]], "the cancelled job stays"
 

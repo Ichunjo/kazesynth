@@ -21,7 +21,7 @@ from kazesynth.paths import Paths
 from kazesynth.server import serve_jobs
 from kazesynth.store import Store
 from kazesynth.ui.app import KazeApp
-from kazesynth.ui.dialogs import ChoiceDialog
+from kazesynth.ui.dialogs import ChoiceDialog, ConfirmDialog
 
 from ..helpers import FAKES
 
@@ -83,6 +83,24 @@ async def choose(pilot: Pilot[None], app: KazeApp, key: str) -> None:
     choices = app.screen.query_one("#choices", OptionList)
     choices.highlighted = choices.get_option_index(key)
     choices.action_select()
+
+
+async def confirm(pilot: Pilot[None], app: KazeApp) -> str:
+    """
+    Click OK in the ConfirmDialog and return its message.
+    The buttons are mounted after the dialog and its text, so wait until OK has a place on the screen.
+    """
+    await wait_for(
+        pilot,
+        lambda: (
+            isinstance(app.screen, ConfirmDialog)
+            and bool(app.screen.query("#ok"))
+            and bool(app.screen.query_one("#ok").region)
+        ),
+    )
+    message = str(app.screen.query_one(".dialog-text", Static).render())
+    assert await pilot.click("#ok"), "the click lands on OK"
+    return message
 
 
 async def connected(pilot: Pilot[None], app: KazeApp) -> None:
