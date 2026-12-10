@@ -633,6 +633,32 @@ def test_remove_counts_unknown_jobs_as_failures(capsys: pytest.CaptureFixture[st
     assert not default_paths().job_logs(job_id).exists()
 
 
+def test_remove_done_keeps_the_other_jobs(capsys: pytest.CaptureFixture[str]) -> None:
+    first = _store_job([State.DONE], State.DONE, logs={0: "a\n"})
+    failed = _store_job([State.FAILED], State.FAILED, logs={0: "b\n"})
+    second = _store_job([State.DONE], State.DONE, queue="night")
+
+    assert main(["remove", "--done"]) == 0
+    assert capsys.readouterr().out == f"job {first}: removed\njob {second}: removed\n"
+    with Store(default_paths().database, ADAPTERS) as store:
+        assert [job.id for job in store.list_jobs()] == [failed]
+    assert not default_paths().job_logs(first).exists()
+    assert default_paths().job_logs(failed).exists()
+
+    assert main(["remove", "--done"]) == 0
+    assert capsys.readouterr().out == "No job is done, so nothing was removed\n"
+
+
+def test_remove_needs_ids_or_done(capsys: pytest.CaptureFixture[str]) -> None:
+    job_id = _store_job([State.DONE], State.DONE)
+    assert main(["remove"]) == 1
+    assert "Pass the IDs of the jobs to remove, or --done" in capsys.readouterr().err
+    assert main(["remove", str(job_id), "--done"]) == 1
+    assert "Pass job IDs or --done, not both" in capsys.readouterr().err
+    with Store(default_paths().database, ADAPTERS) as store:
+        assert store.get_job(job_id) is not None
+
+
 async def test_shutdown_with_a_process(host: Paths, capsys: pytest.CaptureFixture[str]) -> None:
     assert await shutdown_command.shutdown("on") == 0
     assert await shutdown_command.shutdown() == 0

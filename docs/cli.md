@@ -121,6 +121,7 @@ then ends with an error code, so a script can notice it.
 
 - `kaze remove 3` removes jobs that are not running, with their logs.
     The files they encoded stay where they are.
+    With `kaze remove --done` instead of IDs, Kazé removes every job that is done.
 - `kaze export 3 ep03.toml` writes a queued job back as a job file.
     Presets are written out in full, since the job holds its own copy of them.
     `--force` replaces an existing file.

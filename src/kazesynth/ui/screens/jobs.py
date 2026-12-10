@@ -129,6 +129,7 @@ class JobsScreen(_JobActions):
         Binding("e", "edit_job", "Edit"),
         Binding("s", "save_job_file", "Save"),
         Binding("x", "remove_job", "Remove"),
+        Binding("X", "remove_done_jobs", "Remove done", show=False),
         Binding("shift+up", "move_job(-1)", "Move up", key_display="⇧↑", group=MOVE_GROUP),
         Binding("shift+down", "move_job(1)", "Move down", key_display="⇧↓", group=MOVE_GROUP),
     ]
@@ -232,6 +233,26 @@ class JobsScreen(_JobActions):
         self.app.push_screen(
             ConfirmDialog(f"Remove job {job_id} and its logs? Encoded files are kept.", "Remove"), remove
         )
+
+    def action_remove_done_jobs(self) -> None:
+        if not (job_ids := [job.id for job in self.kaze.store.list_jobs() if job.state == State.DONE]):
+            self.notify("No job is done.")
+            return
+
+        async def remove_all() -> None:
+            for job_id in job_ids:
+                # A job retried or patched since the question is no longer done, so it stays.
+                job = self.kaze.store.get_job(job_id)
+                if job is not None and job.state == State.DONE:
+                    await self.kaze.scheduler.remove_job(job_id)
+
+        async def remove(confirmed: bool | None) -> None:
+            if confirmed:
+                await self.kaze.call(remove_all())  # stops at the first error, so it shows only once
+                self.refresh_view()
+
+        jobs = "the done job and its logs" if len(job_ids) == 1 else f"the {len(job_ids)} done jobs and their logs"
+        self.app.push_screen(ConfirmDialog(f"Remove {jobs}? Encoded files are kept.", "Remove"), remove)
 
     def _store_signature(self) -> tuple[tuple[int, str, str], ...]:
         return tuple((job.id, job.queue, str(job.state)) for job in self.kaze.store.list_jobs())

@@ -249,6 +249,40 @@ async def test_continue_a_cancelled_job(paths: Paths, tmp_path: Path, worker: Pa
     assert app.store.tasks(job_id)[0].state == State.CANCELLED, "the stopped video task waits to continue"
 
 
+async def test_remove_done_jobs(paths: Paths, tmp_path: Path, worker: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app = make_app(paths, worker)
+    app.store.ensure_queue("hold", on_failure=OnFailure.STOP)
+    spec = JobSpec(
+        name="job",
+        script=tmp_path / "a.vpy",
+        tracks=(TrackSpec(node=0, encoder=EncoderSettings("fake-video"), output=tmp_path / "v.264"),),
+    )
+    job_ids = [app.store.add_job("hold", spec, [(TaskKind.VIDEO, "video")]) for _ in range(3)]
+    for job_id, state in zip(job_ids, (State.DONE, State.CANCELLED, State.DONE), strict=True):
+        app.store.set_task_state(job_id, 0, state)
+        app.store.set_job_state(job_id, state)
+    messages = notifications(app, monkeypatch)
+
+    async with app.run_test(size=SIZE) as pilot:
+        await connected(pilot, app)
+        app.action_show_jobs()
+        await wait_for(pilot, lambda: bool(app.screen.query("#jobs")))
+        table = app.screen.query_one("#jobs", DataTable)
+        await wait_for(pilot, lambda: table.row_count == 3)
+
+        await pilot.press("X")
+        await wait_for(pilot, lambda: isinstance(app.screen, ConfirmDialog) and bool(app.screen.query(".dialog-text")))
+        assert "the 2 done jobs" in str(app.screen.query_one(".dialog-text", Static).render())
+        await pilot.click("#ok")
+        await wait_for(pilot, lambda: table.row_count == 1)
+        assert [job.id for job in app.store.list_jobs()] == [job_ids[1]], "the cancelled job stays"
+
+        await pilot.press("X")
+        await wait_for(pilot, lambda: bool(messages))
+        assert messages[-1] == "No job is done."
+        assert not isinstance(app.screen, ConfirmDialog)
+
+
 async def test_patch_a_done_job(paths: Paths, tmp_path: Path, worker: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     app = make_app(paths, worker)
     app.store.ensure_queue("hold", on_failure=OnFailure.STOP)

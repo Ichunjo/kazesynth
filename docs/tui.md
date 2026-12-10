@@ -62,6 +62,7 @@ The list also picks up changes made outside the TUI, for example by `kaze add` i
 | `e`                           | Edit the job                                                 |
 | `s`                           | Save the job as a job file                                   |
 | `x`                           | Remove the job and its logs                                  |
+| `X`                           | Remove all done jobs and their logs                          |
 | ++shift+up++ / ++shift+down++ | Move the job up or down in its queue                         |
 
 Editing and removing only work on jobs that are not active, so you cancel a job first.
