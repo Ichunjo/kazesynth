@@ -73,7 +73,7 @@ async def run_worker(python: Path, worker: Path, *args: str) -> WorkerOutput:
         if process.returncode is None:
             with contextlib.suppress(ProcessLookupError):
                 process.kill()
-            await process.wait()
+        await reap(process)
         raise
 
     returncode = process.returncode
@@ -141,6 +141,12 @@ def child_process_flags() -> dict[str, Any]:
         if sys.platform == "win32"
         else {"start_new_session": True}
     )
+
+
+async def reap(process: asyncio.subprocess.Process) -> None:
+    with contextlib.suppress(OSError):  # a broken pipe is closed too
+        await process.communicate()
+    await process.wait()
 
 
 def script_arg_options(args: Mapping[str, str]) -> list[str]:

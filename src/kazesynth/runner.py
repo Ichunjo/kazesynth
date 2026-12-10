@@ -19,7 +19,7 @@ from kazesynth_worker.protocol import Command, DoneEvent, ErrorEvent, EventType,
 
 from .adapters import Adapter, EncoderProgress, mkvmerge
 from .types import StrOrBytesPath
-from .workerio import WorkerError, check_hello, child_process_flags, script_arg_options
+from .workerio import WorkerError, check_hello, child_process_flags, reap, script_arg_options
 
 type RunEvent = Progress | MuxProgress | LogLine
 
@@ -223,7 +223,7 @@ class EncodeRun:
                     await self._kill_all()
                     worker_exit = await worker.wait()
         except BaseException:
-            await self._kill_all()
+            await self._reap_all()
             raise
 
         return self._result(worker_exit, encoder_exit, time.monotonic() - started)
@@ -249,7 +249,7 @@ class EncodeRun:
                     **child_process_flags(),
                 )
             except BaseException:
-                await self._kill_all()
+                await self._reap_all()
                 raise
         finally:
             # The children have their own copies now. If we kept ours, the encoder
@@ -351,10 +351,18 @@ class EncodeRun:
                     process.kill()
 
     async def _kill_all(self) -> None:
+        """Kill the processes and wait until they exit. The readers read the rest of their pipes."""
         self._kill()
         for process in (self._worker, self._encoder):
             if process is not None:
                 await process.wait()
+
+    async def _reap_all(self) -> None:
+        """Kill the processes and wait until their pipes close. Only call it when no reader runs."""
+        self._kill()
+        for process in (self._worker, self._encoder):
+            if process is not None:
+                await reap(process)
 
     def _result(self, worker_exit: int, encoder_exit: int, seconds: float) -> EncodeResult:
         written = self._done["frames"] if self._done is not None else self._frames_seen
@@ -422,7 +430,7 @@ class MuxRun:
             exit_code = await self._process.wait()
         except BaseException:
             await self.stop()
-            await self._process.wait()
+            await reap(self._process)
             raise
 
         seconds = time.monotonic() - started
