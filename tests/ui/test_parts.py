@@ -157,6 +157,35 @@ def test_live_state() -> None:
     assert live.get(1) is None
 
 
+def test_live_state_before_the_first_progress() -> None:
+    live = LiveState()
+    live.apply(JobChanged(1, State.RUNNING))
+    assert live.is_loading(1), "the job probes its script before its first task"
+    assert live.get(1) is None
+
+    live.apply(TaskChanged(1, 0, State.RUNNING))
+    assert not live.is_loading(1)
+    progress = live.get(1)
+    assert progress is not None
+    assert (progress.started, progress.percent, progress.text()) == (False, 0.0, "starting…")
+
+    live.apply(TaskOutput(1, 0, Progress(frame=0, total=100, fps=0.0, encoder=None)))
+    assert progress.started
+    assert progress.text().startswith("  0.0% · 0/100")
+
+    live.apply(TaskChanged(1, 1, State.RUNNING))
+    live.apply(TaskOutput(1, 1, MuxProgress(0)))
+    progress = live.get(1)
+    assert progress is not None
+    assert progress.text() == "mux 0%"
+
+    live.apply(JobChanged(2, State.RUNNING))
+    live.apply(JobChanged(1, State.DONE))
+    assert not live.is_loading(1)
+    live.clear()
+    assert not live.is_loading(2), "after a lost connection, the state comes again with the events"
+
+
 def test_progress_bar_fills_in_half_cells_and_turns_green_when_full() -> None:
     app = App[None]()
     # The shape alone shows the progress: a table's cursor row paints all cells one color.

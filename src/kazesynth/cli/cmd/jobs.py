@@ -5,7 +5,7 @@ from rich.text import Text
 
 from ...client import RemoteScheduler
 from ...exception import DaemonError
-from ...live import LiveState
+from ...live import LOADING_SCRIPT, LiveState
 from ...model import State
 from ..console import out, styled_reason, styled_state
 from ..helpers import Context
@@ -44,7 +44,10 @@ async def jobs(*, queue: Annotated[str | None, Parameter(metavar="NAME")] = None
 
     for job, tasks in listed:
         name = Text(job.spec.name, "bold")
-        out.print(Text.assemble(f"{job.id:>4}  ", styled_state(job.state, 9), f"  [{job.queue}]  ", name))
+        header = Text.assemble(f"{job.id:>4}  ", styled_state(job.state, 9), f"  [{job.queue}]  ", name)
+        if live.is_loading(job.id):
+            header.append(f"  {LOADING_SCRIPT}")
+        out.print(header)
         for task in tasks:
             line = Text.assemble(
                 f"        {task.index}. ", styled_state(task.state, 9), f"  {task.kind:<5}  {task.label}"

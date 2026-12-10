@@ -17,6 +17,7 @@ from ..control import ControlEvent
 from ..exception import ConfigError
 from ..jobfile import load_job_file
 from ..jobtemplate import expand, parse_assignments, template_queue
+from ..live import LOADING_SCRIPT, STARTING
 from ..model import EncoderSettings, FrameRange, JobSpec, OnDone, OnFailure, State
 from ..paths import Paths, default_paths
 from ..runner import LogLine, MuxProgress, Progress, RunEvent
@@ -279,10 +280,21 @@ class Printer:
                     text.append(f", eta {event.eta}")
                 self.progress(label, text)
 
+    def starting(self, label: str, text: str = STARTING) -> None:
+        """Show that ``label`` runs but has no progress yet."""
+        self.progress(label, Text.assemble((f"{label} " if label else "", "bold"), (text, "dim")))
+
     def progress_event(self, event: ControlEvent) -> None:
         """Show only the progress of ``event``, for output that gets its lines elsewhere, like `kaze log`."""
         match event:
-            case TaskChanged(job_id=job_id, index=index, state=state) if state != State.RUNNING:
+            case JobChanged(job_id=job_id, state=State.RUNNING):
+                self.starting(f"job {job_id}", LOADING_SCRIPT)
+            case JobChanged(job_id=job_id):
+                self.drop_progress(f"job {job_id}")
+            case TaskChanged(job_id=job_id, index=index, state=State.RUNNING):
+                self.drop_progress(f"job {job_id}")
+                self.starting(f"job {job_id} task {index}")
+            case TaskChanged(job_id=job_id, index=index):
                 self.drop_progress(f"job {job_id} task {index}")
             case TaskOutput(job_id=job_id, index=index, event=MuxProgress() | Progress() as run_event):
                 self.run_event(f"job {job_id} task {index}", run_event)
@@ -292,6 +304,7 @@ class Printer:
     def scheduler_event(self, event: SchedulerEvent) -> None:
         match event:
             case JobChanged(job_id=job_id, state=state, reason=reason):
+                self.progress_event(event)
                 text = Text.assemble(f"job {job_id}: ", styled_state(state))
                 if reason:
                     text.append_text(styled_reason(state, f"\n  {reason}"))

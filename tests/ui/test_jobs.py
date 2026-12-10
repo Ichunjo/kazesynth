@@ -146,7 +146,11 @@ async def test_queues_and_jobs_show_progress_bars(paths: Paths, tmp_path: Path, 
         # The footer is one row: rare keys are hidden (`?` lists them), and the move keys are one group.
         expected_keys = ["n New", "p Pause", "c Cancel", "r Retry", "e Edit", "s Save", "x Remove", "⇧↑", "⇧↓", "Move"]
         await wait_for(pilot, lambda: footer_keys(app) == [*expected_keys, "? Keys"])
+        # Before the first progress, the job probes its script, then its task starts.
+        app._on_scheduler_event(JobChanged(encoding, State.RUNNING))
+        await wait_for(pilot, lambda: str(jobs.get_cell(str(encoding), "progress")) == "loading script…")
         app._on_scheduler_event(TaskChanged(encoding, 0, State.RUNNING))
+        await wait_for(pilot, lambda: str(jobs.get_cell(str(encoding), "progress")) == "─" * 12 + " starting…")
         app._on_scheduler_event(TaskOutput(encoding, 0, Progress(frame=50, total=100, fps=10.0, encoder=None)))
         expected = "━" * 6 + "─" * 6 + "  50.0% · 50/100 · 10.00 fps · eta 0:00:05"
         await wait_for(pilot, lambda: str(jobs.get_cell(str(encoding), "progress")) == expected)
@@ -180,9 +184,19 @@ async def test_queues_and_jobs_show_progress_bars(paths: Paths, tmp_path: Path, 
         await wait_for(pilot, lambda: "p Pause" in footer_keys(app))
         assert "·  paused\n" not in str(info.render())
 
-        # Without a running task, the progress line is hidden.
+        # Without a running job, the progress line is hidden.
         app._on_scheduler_event(JobChanged(encoding, State.DONE))
         await wait_for(pilot, lambda: not detail.query_one("#progress").display)
+
+        # Before the first progress, the bar moves back and forth: it has no total.
+        app._on_scheduler_event(JobChanged(encoding, State.RUNNING))
+        await wait_for(pilot, lambda: detail.query_one("#progress").display)
+        await wait_for(pilot, lambda: bar.total is None and str(text.render()) == "loading script…")
+        app._on_scheduler_event(TaskChanged(encoding, 0, State.RUNNING))
+        await wait_for(pilot, lambda: bar.total is None and str(text.render()) == "starting…")
+        assert str(detail.query_one("#progress-task", Static).render()) == "Task 0"
+        app._on_scheduler_event(TaskOutput(encoding, 0, Progress(frame=50, total=100, fps=10.0, encoder=None)))
+        await wait_for(pilot, lambda: bar.total == 100 and bar.percentage is not None)
 
 
 async def test_cancel_during_probe(paths: Paths, tmp_path: Path, worker: Path, vs_python: Path) -> None:

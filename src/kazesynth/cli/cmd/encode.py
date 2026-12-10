@@ -6,6 +6,7 @@ from rich.text import Text
 
 from ...adapters import ADAPTERS, OptionValue
 from ...config import parse_option_value
+from ...live import LOADING_SCRIPT
 from ...model import NodeRef
 from ...runner import EncodeRun, EncodeSpec, Status
 from ...workerio import WorkerError, find_output, format_command, probe
@@ -57,24 +58,26 @@ async def encode(
         raise WorkerError(f"{adapter.name} was not found ({where}). Pass --binary.")
 
     script_python = resolve_python(script, python)
-    outputs, _logs = await probe(script_python, ctx.worker, script, args)
-    output_node = find_output(outputs, node, video=adapter.is_video)
-
-    frames = output_node["num_frames"]
-    command = adapter.build_args(found, output, output_node, options=options, extra_args=list(encoder_args))
-    err.print(f"Encoder command: {format_command(command)}")
-
-    spec = EncodeSpec(
-        python=script_python,
-        worker=ctx.worker,
-        script=script,
-        node=output_node["index"],
-        adapter=adapter,
-        encoder_command=command,
-        expected_frames=frames,
-        script_args=args,
-    )
     with Printer() as p:
+        p.starting("", LOADING_SCRIPT)
+        outputs, _logs = await probe(script_python, ctx.worker, script, args)
+        output_node = find_output(outputs, node, video=adapter.is_video)
+
+        frames = output_node["num_frames"]
+        command = adapter.build_args(found, output, output_node, options=options, extra_args=encoder_args)
+        p.line(f"Encoder command: {format_command(command)}")
+
+        spec = EncodeSpec(
+            python=script_python,
+            worker=ctx.worker,
+            script=script,
+            node=output_node["index"],
+            adapter=adapter,
+            encoder_command=command,
+            expected_frames=frames,
+            script_args=args,
+        )
+        p.starting("")
         result = await EncodeRun(spec, lambda event: p.run_event("", event)).run()
 
     err.print(

@@ -13,7 +13,7 @@ from ...control import ControlEvent
 from ...exception import DaemonError
 from ...model import JobRecord, State, TaskRecord
 from ...paths import Paths
-from ...scheduler import STOPPED, TaskChanged, TaskOutput
+from ...scheduler import STOPPED, JobChanged, TaskChanged, TaskOutput
 from ...store import Store
 from ..console import err, out, styled_log_line, styled_reason
 from ..helpers import Context, Printer
@@ -146,7 +146,7 @@ async def _follow(
 
 async def _watch_progress(paths: Paths, printer: Printer, job_id: int, connect_interval: float, *, hint: bool) -> None:
     def show(event: ControlEvent) -> None:
-        if isinstance(event, TaskChanged | TaskOutput) and event.job_id == job_id:
+        if isinstance(event, JobChanged | TaskChanged | TaskOutput) and event.job_id == job_id:
             printer.progress_event(event)
 
     async with RemoteScheduler(paths, on_event=show) as client:

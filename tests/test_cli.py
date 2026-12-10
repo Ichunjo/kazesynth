@@ -29,7 +29,7 @@ from kazesynth.jobtemplate import expand, template_queue
 from kazesynth.model import EncoderSettings, FrameRange, JobSpec, OnFailure, State, TaskKind, TrackSpec
 from kazesynth.paths import Paths, default_paths
 from kazesynth.runner import LogLine, Progress
-from kazesynth.scheduler import JobChanged, QueueChanged, TaskOutput
+from kazesynth.scheduler import JobChanged, QueueChanged, TaskChanged, TaskOutput
 from kazesynth.store import Store
 
 from .helpers import FAKES, PowerRecorder, SchedulerRecorder, connected, failing_spec, slow_spec
@@ -378,6 +378,28 @@ def test_printer_can_show_only_the_progress() -> None:
     assert "a line of the tool" not in output.getvalue()
     assert "job 3 task 0" in output.getvalue()
     assert " 12/24 frames, 6.00 fps" in output.getvalue()
+    printer.stop_progress()
+
+
+def test_printer_shows_what_a_job_waits_for() -> None:
+    output = io.StringIO()
+    console = Console(file=output, width=200, force_terminal=True, force_interactive=True)
+    printer = Printer(console=console)
+
+    def lines() -> list[str]:
+        return [text.plain for text in printer._progress.values()]
+
+    printer.progress_event(JobChanged(3, State.RUNNING))
+    assert lines() == ["job 3 loading script…"]
+    printer.progress_event(TaskChanged(3, 0, State.RUNNING))
+    assert lines() == ["job 3 task 0 starting…"], "the job line makes way for the task line"
+
+    printer.progress_event(TaskOutput(3, 0, Progress(frame=12, total=24, fps=6.0, encoder=None)))
+    assert lines() == ["job 3 task 0 [ 50.0%] 12/24 frames, 6.00 fps, eta 0:00:02"]
+
+    printer.progress_event(JobChanged(4, State.RUNNING))
+    printer.progress_event(JobChanged(4, State.FAILED, "the script failed"))
+    assert list(printer._progress) == ["job 3 task 0"], "a job that fails before its first task leaves no line"
     printer.stop_progress()
 
 

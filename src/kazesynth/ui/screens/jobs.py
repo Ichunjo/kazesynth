@@ -8,6 +8,7 @@ from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
 from textual.widgets import DataTable, Footer, Header, ProgressBar, Static, TextArea
 
+from ...live import LOADING_SCRIPT
 from ...model import JobRecord, State
 from ...patching import parse_ranges
 from ...runner import LogLine, MuxProgress, Progress
@@ -250,13 +251,10 @@ class JobsScreen(_JobActions):
         return f"{done}/{len(tasks)} done"
 
     def _progress_cell(self, job_id: int, reason: str | None = None) -> Text:
-        live = self.kaze.live.get(job_id)
-        return (
-            Text(_first_line(reason, 60))
-            if live is None
-            else progress_bar(self.app, live.percent / 100, LIST_BAR_WIDTH)
-            + Text(f" {live.text(paused=self.kaze.scheduler.is_paused(job_id))}")
-        )
+        if (live := self.kaze.live.get(job_id)) is not None:
+            paused = self.kaze.scheduler.is_paused(job_id)
+            return progress_bar(self.app, live.percent / 100, LIST_BAR_WIDTH) + Text(f" {live.text(paused=paused)}")
+        return Text(LOADING_SCRIPT) if self.kaze.live.is_loading(job_id) else Text(_first_line(reason, 60))
 
 
 class JobDetailScreen(_JobActions):
@@ -361,13 +359,22 @@ class JobDetailScreen(_JobActions):
 
     def _update_progress(self) -> None:
         live = self.kaze.live.get(self.job_id)
-        self.query_one("#progress", Horizontal).display = live is not None
-        if live is None:
-            return
-        self.query_one("#progress-task", Static).update(Text(f"Task {live.index}"))
-        self.query_one("#progress-bar", ProgressBar).update(progress=live.percent)
-        paused = self.kaze.scheduler.is_paused(self.job_id)
-        self.query_one("#progress-text", Static).update(Text(live.text(paused=paused)))
+        loading = self.kaze.live.is_loading(self.job_id)
+        self.query_one("#progress", Horizontal).display = live is not None or loading
+
+        task = self.query_one("#progress-task", Static)
+        bar = self.query_one("#progress-bar", ProgressBar)
+        text = self.query_one("#progress-text", Static)
+
+        if live is not None:
+            task.update(Text(f"Task {live.index}"))
+            # Without a total, the bar moves back and forth: Kazé waits for the first progress.
+            bar.update(total=100 if live.started else None, progress=live.percent)
+            text.update(Text(live.text(paused=self.kaze.scheduler.is_paused(self.job_id))))
+        elif loading:
+            task.update(Text())
+            bar.update(total=None)
+            text.update(Text(LOADING_SCRIPT))
 
     def _show_log(self, index: int) -> None:
         if index == self._log_task:
