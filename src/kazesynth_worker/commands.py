@@ -140,7 +140,7 @@ def render(
 def _load_script(path: Path, args: list[tuple[str, str]]) -> tuple[dict[int, script.Output], dict[str, object]] | None:
     try:
         return script.load(path, dict(args))
-    except Exception:  # ruff: ignore[blind-except]
+    except Exception:  # ruff: ignore[catch-exception-or-base-exception]
         streams.emit(ErrorEvent(type=EventType.ERROR, kind="script", message=traceback.format_exc()))
         return None
 

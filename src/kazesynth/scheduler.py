@@ -354,7 +354,7 @@ class Scheduler:
                 raise
             # cancel_job() cancelled this task during validation or probing.
             state, reason = State.CANCELLED, None
-        except Exception:  # ruff: ignore[blind-except] - a bug in one job must not stop the other queues
+        except Exception:  # ruff: ignore[catch-exception-or-base-exception] - a bug in one job must not stop the other queues
             state, reason = State.FAILED, f"Unexpected error:\n{traceback.format_exc()}"
         finally:
             del self._active[job.id]

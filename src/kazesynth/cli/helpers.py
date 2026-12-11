@@ -197,7 +197,7 @@ class _PrinterHandler(logging.Handler):
             elif record.levelno >= logging.WARNING:
                 text = Text.assemble(("warning:", "yellow"), " ", text)
             self._printer.line(text)
-        except Exception:  # ruff: ignore[blind-except] - the logging way: report the failure, do not raise
+        except Exception:  # ruff: ignore[catch-exception-or-base-exception] - the logging way: report the failure, do not raise
             self.handleError(record)
 
 
