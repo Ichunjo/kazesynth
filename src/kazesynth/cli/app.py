@@ -1,6 +1,8 @@
+from typing import Annotated
+
 from cyclopts import App, Group, Parameter
 
-from ..core import AlreadyRunningError, ConfigError, DaemonError, WorkerError
+from ..core import KazeError
 from .cmd.add import add
 from .cmd.batch import batch
 from .cmd.cancel import cancel
@@ -55,10 +57,22 @@ app["--version"].group = options
 app["--version"].help = "Show the version and exit."
 
 
+@app.command(group=options)
+def version() -> None:
+    """Show the version and exit"""
+    app.version_print()
+
+
+@app.command(group=options)
+def help(*command: Annotated[str, Parameter(show=False)]) -> None:
+    """Print this message or the help of the given subcommand(s)"""
+    app.help_print(command)
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         result = app(argv)  # None means sys.argv[1:]
-    except (WorkerError, ConfigError, ValueError, AlreadyRunningError, DaemonError) as exc:
+    except (ValueError, KazeError) as exc:
         error(str(exc))
         return 1
     except KeyboardInterrupt:

@@ -13,7 +13,7 @@ from .events import (
     TaskChanged,
     TaskOutput,
 )
-from .exception import AlreadyRunningError, ConfigError, DaemonError, TaskFailedError, WorkerError
+from .exception import AlreadyRunningError, ConfigError, DaemonError, KazeError, TaskFailedError, WorkerError
 from .model import (
     RAW_FOLDER,
     EncoderSettings,
@@ -51,6 +51,7 @@ __all__ = [
     "JobPaused",
     "JobRecord",
     "JobSpec",
+    "KazeError",
     "LogLine",
     "MuxProgress",
     "MuxSpec",
