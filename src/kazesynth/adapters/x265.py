@@ -45,8 +45,20 @@ class X265(X26xAdapter):
         flag("b-intra", True, "Intra modes in B-frames"),
         # Slice decision
         flag("open-gop", False, "Open GOPs"),
-        OptionSpec("keyint", OptionKind.INT, None, "Maximum GOP size", ((-1, "infinite"),)),
-        OptionSpec("min-keyint", OptionKind.INT, None, "Scenecuts closer than this become I-frames, not IDR"),
+        # Text, because x265 4.4 also takes seconds, with an s suffix: 2.5s.
+        OptionSpec(
+            "keyint",
+            OptionKind.TEXT,
+            "10s",
+            "Maximum GOP size in frames, or in seconds with an s suffix (2.5s)",
+            (("-1", "infinite"),),
+        ),
+        OptionSpec(
+            "min-keyint",
+            OptionKind.TEXT,
+            None,
+            "Scenecuts closer than this become I-frames, not IDR. Frames, or seconds with an s suffix (2.5s)",
+        ),
         OptionSpec("rc-lookahead", OptionKind.INT, 60, "Frames to look ahead for frame types"),
         OptionSpec("bframes", OptionKind.INT, 12, "Maximum consecutive B-frames (0 to 16)"),
         # Rate control

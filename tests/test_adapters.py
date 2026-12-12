@@ -84,6 +84,20 @@ def test_x26x_bools_in_build_args() -> None:
     assert x264 == ["x264", "--demuxer", "y4m", "--frames", "1", "--output", "o.264", "-"]
 
 
+def test_x265_keyint_accepts_seconds() -> None:
+    # x265 4.4 reads keyint and min-keyint in seconds when the value has an s suffix.
+    args = ADAPTERS["x265"].build_args(
+        "x265", Path("o.hevc"), _video(240), options={"keyint": "2.5s", "min-keyint": "0.5s"}, extra_args=[]
+    )
+    assert args[args.index("--keyint") + 1] == "2.5s"
+    assert args[args.index("--min-keyint") + 1] == "0.5s"
+    # Frames and infinite still work.
+    args = ADAPTERS["x265"].build_args("x265", Path("o.hevc"), _video(240), options={"keyint": "-1"}, extra_args=[])
+    assert args[args.index("--keyint") + 1] == "-1"
+    args = ADAPTERS["x265"].build_args("x265", Path("o.hevc"), _video(240), options={"keyint": 240}, extra_args=[])
+    assert args[args.index("--keyint") + 1] == "240"
+
+
 def test_template_puts_the_value_in_the_flag() -> None:
     flac = ADAPTERS["flac"].build_args(
         "flac", Path("a.flac"), _audio(1), options={"compression-level": 5}, extra_args=[]
