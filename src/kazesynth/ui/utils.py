@@ -4,8 +4,6 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, override
 
-from rich.text import Text
-from textual.app import App
 from textual.suggester import Suggester
 from textual.widgets import DataTable
 
@@ -39,26 +37,6 @@ class PathSuggester(Suggester):
             if is_dir or self._suffixes is None or entry.suffix.lower() in self._suffixes:
                 return value[: len(value) - len(prefix)] + entry.name + (os.sep if is_dir else "")
         return None
-
-
-def theme_color(app: App[Any], token: str) -> str:
-    """
-    Resolve a theme variable (``$error``) to a color for Rich ``Text`` styles.
-
-    Textual resolves ``$`` variables in CSS and markup, but Rich needs a real color.
-    """
-    return app.get_css_variables()[token.removeprefix("$")]
-
-
-def progress_bar(app: App[Any], fraction: float, width: int) -> Text:
-    fraction = min(max(fraction, 0.0), 1.0)
-    halves = round(fraction * width * 2)
-    full, half = divmod(halves, 2)
-    filled = theme_color(app, "$success" if fraction >= 1.0 else "$primary")
-    bar = Text()
-    bar.append("━" * full + "╾" * half, style=filled)
-    bar.append("─" * (width - full - half), style=theme_color(app, "$panel-lighten-1"))
-    return bar
 
 
 def selected_row_key(table: DataTable[Any]) -> str | None:

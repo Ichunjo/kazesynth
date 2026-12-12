@@ -16,7 +16,7 @@ from ...config import Settings, may_have_comments
 from ...core import OnDone, OnFailure
 from ..base import KazeScreen
 from ..dialogs import ConfirmDialog, PromptDialog
-from ..utils import PathSuggester, selected_row_key, theme_color, unquote
+from ..utils import PathSuggester, selected_row_key, unquote
 
 
 class SettingsScreen(KazeScreen):
@@ -174,9 +174,9 @@ class SettingsScreen(KazeScreen):
             path = self._tools.get(tool)
             path_cell = Text(path) if path else Text(f"{default} in PATH", style="dim italic")
             if settings.resolve_binary(tool, default) is None:
-                status = Text("not found", style=theme_color(self.app, "$error"))
+                status = Text("not found", style=self.kaze.error_color)
             else:
-                status = Text("found", style=theme_color(self.app, "$success"))
+                status = Text("found", style=self.kaze.success_color)
             rows.append((tool, path_cell, status))
 
         # Fixed widths, measured here. DataTable measures automatic widths later, when it is idle.

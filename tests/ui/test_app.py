@@ -256,3 +256,18 @@ async def test_screens_render_at_small_and_large_sizes(paths: Paths, worker: Pat
             action()
             await pilot.pause()
             assert app.screen.is_attached
+
+
+def test_progress_bar_fills_in_half_cells_and_turns_green_when_full(paths: Paths, worker: Path) -> None:
+    app = make_app(paths, worker)
+    # The shape alone shows the progress: a table's cursor row paints all cells one color.
+    assert app.progress_bar(0.0, 10).plain == "─" * 10
+    assert app.progress_bar(0.25, 10).plain == "━━╾" + "─" * 7
+    assert all(len(app.progress_bar(n / 100, 12)) == 12 for n in range(-10, 111))
+
+    primary, success = app.theme_color("$primary"), app.theme_color("$success")
+    half = app.progress_bar(0.5, 4)
+    assert [(span.end - span.start, str(span.style)) for span in half.spans[:1]] == [(2, primary)]
+    full = app.progress_bar(1.5, 4)  # more than 1 is drawn as full
+    assert full.plain == "━━━━"
+    assert str(full.spans[0].style) == success

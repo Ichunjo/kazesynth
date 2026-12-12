@@ -13,7 +13,7 @@ from ...ipc import LOADING_SCRIPT
 from ...run import parse_ranges
 from ..base import KazeScreen, SchedulerUpdate
 from ..dialogs import ConfirmDialog, PromptDialog
-from ..utils import progress_bar, selected_row_key, theme_color
+from ..utils import selected_row_key
 from .new_job import NewJobScreen
 
 LOG_TAIL = 1000
@@ -266,10 +266,11 @@ class JobsScreen(_JobActions):
         return f"{done}/{len(tasks)} done"
 
     def _progress_cell(self, job_id: int, reason: str | None = None) -> Text:
-        if (live := self.kaze.live.get(job_id)) is not None:
-            paused = self.kaze.scheduler.is_paused(job_id)
-            return progress_bar(self.app, live.percent / 100, LIST_BAR_WIDTH) + Text(f" {live.text(paused=paused)}")
-        return Text(LOADING_SCRIPT) if self.kaze.live.is_loading(job_id) else Text(_first_line(reason, 60))
+        app = self.kaze
+        if (live := app.live.get(job_id)) is not None:
+            paused = app.scheduler.is_paused(job_id)
+            return app.progress_bar(live.percent / 100, LIST_BAR_WIDTH) + Text(f" {live.text(paused=paused)}")
+        return Text(LOADING_SCRIPT) if app.live.is_loading(job_id) else Text(_first_line(reason, 60))
 
 
 class JobDetailScreen(_JobActions):
@@ -335,7 +336,7 @@ class JobDetailScreen(_JobActions):
             f"Python: {spec.python or 'detected when the job starts'}",
         )
         if job.reason:
-            info.append("\n" + job.reason.strip(), style=theme_color(self.app, "$error"))
+            info.append("\n" + job.reason.strip(), style=self.kaze.error_color)
         self.query_one("#info", Static).update(info)
 
         table = self.query_one("#tasks", DataTable)

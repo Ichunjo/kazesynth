@@ -3,6 +3,7 @@ from collections.abc import Awaitable, Mapping
 from pathlib import Path
 from typing import ClassVar, Final, override
 
+from rich.text import Text
 from textual.app import App
 from textual.binding import Binding
 from textual.screen import Screen
@@ -82,6 +83,14 @@ class KazeApp(App[None]):
         if self.project is not None:
             project |= self.project.presets
         return project
+
+    @property
+    def error_color(self) -> str:
+        return self.theme_color("$error")
+
+    @property
+    def success_color(self) -> str:
+        return self.theme_color("$success")
 
     def on_mount(self) -> None:
         if self.settings.theme is not None and self.settings.theme not in self.available_themes:
@@ -259,6 +268,24 @@ class KazeApp(App[None]):
                 severity="warning",
                 timeout=10,
             )
+
+    def theme_color(self, token: str) -> str:
+        """
+        Resolve a theme variable (``$error``) to a color for Rich ``Text`` styles.
+
+        Textual resolves ``$`` variables in CSS and markup, but Rich needs a real color.
+        """
+        return self.get_css_variables()[token.removeprefix("$")]
+
+    def progress_bar(self, fraction: float, width: int) -> Text:
+        fraction = min(max(fraction, 0.0), 1.0)
+        halves = round(fraction * width * 2)
+        full, half = divmod(halves, 2)
+        filled = self.success_color if fraction >= 1.0 else self.theme_color("$primary")
+        bar = Text()
+        bar.append("━" * full + "╾" * half, style=filled)
+        bar.append("─" * (width - full - half), style=self.theme_color("$panel-lighten-1"))
+        return bar
 
     async def _add_imported_job(self, spec: JobSpec, queue: str) -> None:
         if (job_id := await self.call(self.scheduler.add_job(spec, queue))) is None:

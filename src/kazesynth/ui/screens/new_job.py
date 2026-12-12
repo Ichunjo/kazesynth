@@ -1,11 +1,11 @@
 import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, ClassVar, override
+from typing import ClassVar, override
 
 import textual
 from rich.text import Text
-from textual.app import App, ComposeResult
+from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import (
@@ -44,7 +44,7 @@ from ...core import (
 from ...run import EnvironmentInfo, envs, find_output, probe
 from ..base import KazeScreen
 from ..dialogs import ChoiceDialog, ConfirmDialog, ExtraInputDialog, PromptDialog
-from ..utils import PathSuggester, join_args, parse_key_values, selected_row_key, split_args, theme_color, unquote
+from ..utils import PathSuggester, join_args, parse_key_values, selected_row_key, split_args, unquote
 
 _STEPS = ("step-script", "step-python", "step-nodes", "step-output")
 _NODE_ACTIONS = frozenset({"toggle_node", "pick_encoder", "set_language"})
@@ -58,14 +58,14 @@ class _Candidate:
     info: EnvironmentInfo | None = None
     error: str | None = None
 
-    def prompt(self, app: App[Any]) -> Text:
+    def prompt(self, success_color: str, error_color: str) -> Text:
         if self.info is not None:
             status = Text(
                 f"Python {self.info.python_version} · VapourSynth {self.info.vapoursynth_version}",
-                theme_color(app, "$success"),
+                success_color,
             )
         elif self.error is not None:
-            status = Text("error: " + self.error.strip().splitlines()[-1], theme_color(app, "$error"))
+            status = Text("error: " + self.error.strip().splitlines()[-1], error_color)
         else:
             status = Text("checking…", "dim")
         return Text.assemble(str(self.python), "\n  ", (self.source, "dim"), " — ", status)
@@ -437,7 +437,12 @@ class NewJobScreen(KazeScreen):
         candidate = _Candidate(python, source)
         self._candidates.append(candidate)
         index = len(self._candidates) - 1
-        self.query_one("#pythons", OptionList).add_option(Option(candidate.prompt(self.kaze), id=str(index)))
+        self.query_one("#pythons", OptionList).add_option(
+            Option(
+                candidate.prompt(self.kaze.success_color, self.kaze.error_color),
+                id=str(index),
+            )
+        )
         self._validate(index)
 
     @textual.work(group="validate")
@@ -447,7 +452,9 @@ class NewJobScreen(KazeScreen):
             candidate.info = await envs.validate(candidate.python, self.kaze.worker)
         except WorkerError as error:
             candidate.error = str(error)
-        self.query_one("#pythons", OptionList).replace_option_prompt(str(index), candidate.prompt(self.kaze))
+        self.query_one("#pythons", OptionList).replace_option_prompt(
+            str(index), candidate.prompt(self.kaze.success_color, self.kaze.error_color)
+        )
 
     def _choose_highlighted_python(self) -> None:
         highlighted = self.query_one("#pythons", OptionList).highlighted
@@ -490,7 +497,7 @@ class NewJobScreen(KazeScreen):
         try:
             outputs, _logs = await probe(python, self.kaze.worker, self._script, self._args)
         except WorkerError as error:
-            status.update(Text(str(error), theme_color(self.app, "$error")))
+            status.update(Text(str(error), self.kaze.error_color))
             return
         except asyncio.CancelledError:
             status.update("")
@@ -511,7 +518,7 @@ class NewJobScreen(KazeScreen):
             word = "output" if len(blocked) == 1 else "outputs"
             status.append(
                 f" · {len(blocked)} cannot be encoded ({word} {', '.join(blocked)})",
-                theme_color(self.app, "$error"),
+                self.kaze.error_color,
             )
 
         self.query_one("#nodes-status", Static).update(status)
@@ -594,7 +601,7 @@ class NewJobScreen(KazeScreen):
     def _node_cells(self, index: int) -> tuple[str | Text, ...]:
         node, choice = self._outputs[index], self._choices[index]
         if node_problem(node):
-            use, encoder, language = Text("blocked", theme_color(self.app, "$error")), "", ""
+            use, encoder, language = Text("blocked", self.kaze.error_color), "", ""
         else:
             use, encoder, language = Text("yes" if choice.use else "no"), choice.encoder_label, choice.meta.language
         return (use, str(index), node["kind"], Text(describe_node(node)), Text(encoder), language or "")
@@ -624,7 +631,7 @@ class NewJobScreen(KazeScreen):
         text = Text()
         problem = node_problem(node)
         if problem:
-            text.append(f"Cannot be encoded: {problem}\n", theme_color(self.app, "$error"))
+            text.append(f"Cannot be encoded: {problem}\n", self.kaze.error_color)
         text.append(describe_node(node))
         panel.border_title = f"Output {index} ({node['kind']})"
         panel.update(text)

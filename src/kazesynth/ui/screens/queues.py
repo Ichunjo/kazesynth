@@ -9,7 +9,7 @@ from textual.widgets import DataTable, Footer, Header, Static
 from ...core import OnDone, OnFailure, QueueRecord, State, TaskOutput
 from ..base import KazeScreen, SchedulerUpdate
 from ..dialogs import ConfirmDialog, PromptDialog
-from ..utils import progress_bar, selected_row_key
+from ..utils import selected_row_key
 
 BAR_WIDTH = 12
 CONCURRENCY_GROUP = Binding.Group(description="Parallel")
@@ -142,7 +142,7 @@ class QueuesScreen(KazeScreen):
             return Text("")
 
         finished = total - left
-        return progress_bar(self.app, finished / total, BAR_WIDTH) + Text(f" {finished}/{total}")
+        return self.kaze.progress_bar(finished / total, BAR_WIDTH) + Text(f" {finished}/{total}")
 
     def _selected(self) -> str | None:
         return selected_row_key(self.query_one("#queues", DataTable))

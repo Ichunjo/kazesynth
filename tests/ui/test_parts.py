@@ -6,7 +6,6 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from textual.app import App
 
 from kazesynth.adapters import EncoderProgress
 from kazesynth.config import Settings, TomlValue, dump_toml, load_presets, save_preset
@@ -23,15 +22,7 @@ from kazesynth.core import (
     TaskOutput,
 )
 from kazesynth.ipc import LiveState
-from kazesynth.ui.utils import (
-    PathSuggester,
-    join_args,
-    parse_key_values,
-    progress_bar,
-    split_args,
-    theme_color,
-    unquote,
-)
+from kazesynth.ui.utils import PathSuggester, join_args, parse_key_values, split_args, unquote
 
 
 def test_dump_toml_round_trip() -> None:
@@ -186,18 +177,3 @@ def test_live_state_before_the_first_progress() -> None:
     assert not live.is_loading(1)
     live.clear()
     assert not live.is_loading(2), "after a lost connection, the state comes again with the events"
-
-
-def test_progress_bar_fills_in_half_cells_and_turns_green_when_full() -> None:
-    app = App[None]()
-    # The shape alone shows the progress: a table's cursor row paints all cells one color.
-    assert progress_bar(app, 0.0, 10).plain == "─" * 10
-    assert progress_bar(app, 0.25, 10).plain == "━━╾" + "─" * 7
-    assert all(len(progress_bar(app, n / 100, 12)) == 12 for n in range(-10, 111))
-
-    primary, success = theme_color(app, "$primary"), theme_color(app, "$success")
-    half = progress_bar(app, 0.5, 4)
-    assert [(span.end - span.start, str(span.style)) for span in half.spans[:1]] == [(2, primary)]
-    full = progress_bar(app, 1.5, 4)  # more than 1 is drawn as full
-    assert full.plain == "━━━━"
-    assert str(full.spans[0].style) == success
