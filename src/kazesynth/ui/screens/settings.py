@@ -14,8 +14,9 @@ from textual.widgets import Button, Checkbox, DataTable, Footer, Header, Input, 
 from ...adapters import mkvmerge
 from ...config import Settings, may_have_comments
 from ...core import OnDone, OnFailure
-from ..base import KazeScreen, PathSuggester, selected_row_key, theme_color, unquote
+from ..base import KazeScreen
 from ..dialogs import ConfirmDialog, PromptDialog
+from ..utils import PathSuggester, selected_row_key, theme_color, unquote
 
 
 class SettingsScreen(KazeScreen):

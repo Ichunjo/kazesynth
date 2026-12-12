@@ -14,9 +14,9 @@ from ..core import ConfigError, DaemonError, EncoderSettings, JobSpec, Paths, Sh
 from ..ipc import ControlEvent, DaemonStarter, LiveState, RemoteScheduler, ShutdownChanged, power, start_daemon
 from ..run import worker_path
 from ..store import Store
-from .base import PathSuggester, SchedulerUpdate
+from .base import SchedulerUpdate
 from .commands import SlashCommands
-from .dialogs import ChoiceDialog, PromptDialog
+from .dialogs import ChoiceDialog, ConfirmDialog, PromptDialog
 from .screens.batch import BatchScreen
 from .screens.jobs import JobsScreen
 from .screens.menu import MainMenu
@@ -24,6 +24,7 @@ from .screens.new_job import NewJobScreen
 from .screens.presets import PresetsScreen
 from .screens.queues import QueuesScreen
 from .screens.settings import SettingsScreen
+from .utils import PathSuggester
 
 SHUTDOWN_SUBTITLE: Final = "shuts down when done"
 """The header subtitle while the computer shuts down once the jobs are done."""
@@ -203,12 +204,18 @@ class KazeApp(App[None]):
         ]
         self.push_screen(ChoiceDialog(f"{running} job(s) are running.", choices), answer)
 
-    async def _add_imported_job(self, spec: JobSpec, queue: str) -> None:
-        if (job_id := await self.call(self.scheduler.add_job(spec, queue))) is None:
-            return
+    async def confirm_missing_tools(self, missing: list[str], *, plural: bool) -> bool:
+        """Ask before adding jobs whose tools were not found. Returns True to continue anyway."""
+        word = "jobs" if plural else "job"
+        question = (
+            "These tools were not found:\n"
+            + "\n".join(f"  {name}" for name in missing)
+            + f"\nThe {word} will fail until you install them or set their path in Settings. Continue?"
+        )
+        return await self.push_screen_wait(ConfirmDialog(question, "Continue"))
 
-        self.notify(f"Job {job_id} ({spec.name}) added to queue {queue}.")
-
+    def notify_paused_queue(self, queue: str) -> None:
+        """Warn when a job was added to a paused queue, so it does not look stuck."""
         record = self.store.get_queue(queue)
         if record is not None and record.paused:
             self.notify(
@@ -216,6 +223,13 @@ class KazeApp(App[None]):
                 severity="warning",
                 timeout=10,
             )
+
+    async def _add_imported_job(self, spec: JobSpec, queue: str) -> None:
+        if (job_id := await self.call(self.scheduler.add_job(spec, queue))) is None:
+            return
+
+        self.notify(f"Job {job_id} ({spec.name}) added to queue {queue}.")
+        self.notify_paused_queue(queue)
 
     async def _set_shutdown(self, *, enabled: bool) -> bool:
         await self.call(self.scheduler.set_shutdown_when_done(enabled=enabled))

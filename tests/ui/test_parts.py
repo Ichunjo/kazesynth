@@ -23,7 +23,7 @@ from kazesynth.core import (
     TaskOutput,
 )
 from kazesynth.ipc import LiveState
-from kazesynth.ui.base import (
+from kazesynth.ui.utils import (
     PathSuggester,
     join_args,
     parse_key_values,

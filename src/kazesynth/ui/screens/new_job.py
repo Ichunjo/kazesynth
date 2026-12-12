@@ -42,17 +42,9 @@ from ...core import (
     WorkerError,
 )
 from ...run import EnvironmentInfo, envs, find_output, probe
-from ..base import (
-    KazeScreen,
-    PathSuggester,
-    join_args,
-    parse_key_values,
-    selected_row_key,
-    split_args,
-    theme_color,
-    unquote,
-)
+from ..base import KazeScreen
 from ..dialogs import ChoiceDialog, ConfirmDialog, ExtraInputDialog, PromptDialog, save_job_file_dialog
+from ..utils import PathSuggester, join_args, parse_key_values, selected_row_key, split_args, theme_color, unquote
 
 _STEPS = ("step-script", "step-python", "step-nodes", "step-output")
 _NODE_ACTIONS = frozenset({"toggle_node", "pick_encoder", "set_language"})
@@ -743,14 +735,8 @@ class NewJobScreen(KazeScreen):
         queue = self.query_one("#queue", Select).value
         queue_name = queue if isinstance(queue, str) else "default"
         missing = missing_tools(spec, self.kaze.settings, self.kaze.adapters)
-        if missing:
-            question = (
-                "These tools were not found:\n"
-                + "\n".join(f"  {name}" for name in missing)
-                + "\nThe job will fail until you install them or set their path in Settings. Continue?"
-            )
-            if not await self.app.push_screen_wait(ConfirmDialog(question, "Continue")):
-                return
+        if missing and not await self.kaze.confirm_missing_tools(missing, plural=False):
+            return
 
         outputs = [track.output for track in spec.tracks] + ([spec.mux.output] if spec.mux else [])
         existing = [path for path in outputs if path.exists()]
@@ -775,13 +761,7 @@ class NewJobScreen(KazeScreen):
 
             self.notify(f"Job {job_id} ({spec.name}) added.")
 
-        queue_record = self.kaze.store.get_queue(queue_name)
-        if queue_record is not None and queue_record.paused:
-            self.notify(
-                f"Queue '{queue_name}' is paused: the job will start when you resume it (Queues screen, p).",
-                severity="warning",
-                timeout=10,
-            )
+        self.kaze.notify_paused_queue(queue_name)
 
         if spec.python is not None:
             self.kaze.store.remember_interpreter(spec.script.parent, spec.python)

@@ -7,8 +7,9 @@ from textual.binding import Binding, BindingType
 from textual.widgets import DataTable, Footer, Header, Static
 
 from ...core import OnDone, OnFailure, QueueRecord, State, TaskOutput
-from ..base import KazeScreen, SchedulerUpdate, progress_bar, selected_row_key
+from ..base import KazeScreen, SchedulerUpdate
 from ..dialogs import ConfirmDialog, PromptDialog
+from ..utils import progress_bar, selected_row_key
 
 BAR_WIDTH = 12
 CONCURRENCY_GROUP = Binding.Group(description="Parallel")

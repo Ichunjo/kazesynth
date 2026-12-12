@@ -13,7 +13,6 @@ from textual.widgets.selection_list import Selection
 from ...config import ProjectConfig, expand, missing_tools, parse_assignments, template_queue
 from ...core import ConfigError, JobSpec
 from ..base import KazeScreen
-from ..dialogs import ConfirmDialog
 
 
 class BatchScreen(KazeScreen):
@@ -106,14 +105,8 @@ class BatchScreen(KazeScreen):
         missing = sorted({
             name for spec in specs for name in missing_tools(spec, self.kaze.settings, self.kaze.adapters)
         })
-        if missing:
-            question = (
-                "These tools were not found:\n"
-                + "\n".join(f"  {name}" for name in missing)
-                + "\nThe jobs will fail until you install them or set their path in Settings. Continue?"
-            )
-            if not await self.app.push_screen_wait(ConfirmDialog(question, "Continue")):
-                return
+        if missing and not await self.kaze.confirm_missing_tools(missing, plural=True):
+            return
 
         queue = self.query_one("#queue", Input).value.strip() or "default"
         added = 0

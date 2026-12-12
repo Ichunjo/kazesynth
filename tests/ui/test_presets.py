@@ -13,9 +13,9 @@ from textual.widgets import DataTable, Input, OptionList, Select, Static, TextAr
 from kazesynth.adapters import ADAPTERS, OptionValue, options_to_args
 from kazesynth.config import save_preset
 from kazesynth.core import EncoderSettings, Paths
-from kazesynth.ui.base import selected_row_key
 from kazesynth.ui.dialogs import ChoiceDialog, ConfirmDialog, PromptDialog
 from kazesynth.ui.screens.presets import ARGS_WIDTH, PresetEditScreen, PresetsScreen
+from kazesynth.ui.utils import selected_row_key
 
 from .helpers import SIZE, confirm, make_app, notifications, wait_for
 

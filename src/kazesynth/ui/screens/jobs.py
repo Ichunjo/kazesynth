@@ -11,8 +11,9 @@ from textual.widgets import DataTable, Footer, Header, ProgressBar, Static, Text
 from ...core import JobChanged, JobPaused, JobRecord, LogLine, MuxProgress, Progress, State, TaskChanged, TaskOutput
 from ...ipc import LOADING_SCRIPT
 from ...run import parse_ranges
-from ..base import KazeScreen, SchedulerUpdate, progress_bar, selected_row_key, theme_color
+from ..base import KazeScreen, SchedulerUpdate
 from ..dialogs import ConfirmDialog, PromptDialog, save_job_file_dialog
+from ..utils import progress_bar, selected_row_key, theme_color
 from .new_job import NewJobScreen
 
 LOG_TAIL = 1000
@@ -57,31 +58,19 @@ class _JobActions(KazeScreen):
         return True
 
     async def action_cancel_job(self) -> None:
-        job_id = self.selected_job_id()
-        if job_id is not None:
-            await self.kaze.call(self.kaze.scheduler.cancel_job(job_id))
+        await self._on_selected_job("cancel_job")
 
     async def action_pause_job(self) -> None:
-        job_id = self.selected_job_id()
-        if job_id is not None and self.kaze.scheduler.is_active(job_id):
-            await self.kaze.call(self.kaze.scheduler.pause_job(job_id))
-            self.refresh_view()
+        await self._on_selected_job("pause_job", active_only=True, refresh=True)
 
     async def action_resume_job(self) -> None:
-        job_id = self.selected_job_id()
-        if job_id is not None:
-            await self.kaze.call(self.kaze.scheduler.resume_job(job_id))
-            self.refresh_view()
+        await self._on_selected_job("resume_job", refresh=True)
 
     async def action_retry_job(self) -> None:
-        job_id = self.selected_job_id()
-        if job_id is not None:
-            await self.kaze.call(self.kaze.scheduler.retry_job(job_id))
+        await self._on_selected_job("retry_job")
 
     async def action_continue_job(self) -> None:
-        job_id = self.selected_job_id()
-        if job_id is not None:
-            await self.kaze.call(self.kaze.scheduler.continue_job(job_id))
+        await self._on_selected_job("continue_job")
 
     @textual.work(exclusive=True)
     async def action_patch_job(self) -> None:
@@ -112,6 +101,13 @@ class _JobActions(KazeScreen):
             if queue is not None and queue.paused:
                 return "pending (queue paused)"
         return str(job.state)
+
+    async def _on_selected_job(self, op: str, *, active_only: bool = False, refresh: bool = False) -> None:
+        if (job_id := self.selected_job_id()) is None or (active_only and not self.kaze.scheduler.is_active(job_id)):
+            return
+        await self.kaze.call(getattr(self.kaze.scheduler, op)(job_id))
+        if refresh:
+            self.refresh_view()
 
 
 class JobsScreen(_JobActions):

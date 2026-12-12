@@ -12,8 +12,9 @@ from textual.widgets.data_table import ColumnKey
 from ...adapters import ADAPTERS, OptionKind, OptionSpec, OptionValue, options_to_args
 from ...config import may_have_comments, preset_path, save_preset
 from ...core import ConfigError, EncoderSettings
-from ..base import KazeScreen, join_args, selected_row_key, split_args, unquote
+from ..base import KazeScreen
 from ..dialogs import ChoiceDialog, ConfirmDialog, PromptDialog
+from ..utils import join_args, selected_row_key, split_args, unquote
 
 OTHER_VALUE = "other"
 ARGS_WIDTH = 50

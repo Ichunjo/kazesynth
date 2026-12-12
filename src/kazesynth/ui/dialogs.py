@@ -12,7 +12,7 @@ from textual.widgets.option_list import Option
 
 from ..config import write_job_file
 from ..core import ExtraInput, JobSpec, TrackMeta
-from .base import PathSuggester, join_args, split_args, unquote
+from .utils import PathSuggester, join_args, split_args, unquote
 
 
 class ConfirmDialog(ModalScreen[bool]):
