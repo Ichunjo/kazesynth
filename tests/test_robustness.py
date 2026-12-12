@@ -17,11 +17,9 @@ import pytest
 from kazesynth.adapters import ADAPTERS
 from kazesynth.cli import main
 from kazesynth.cli.cmd import daemon as daemon_cmd
-from kazesynth.config.settings import Settings
-from kazesynth.config.tools import missing_tools
-from kazesynth.core.model import EncoderSettings, JobSpec, MuxSpec, OnFailure, State, TaskKind, TrackSpec
-from kazesynth.core.paths import default_paths
-from kazesynth.ipc.control import read_info
+from kazesynth.config import Settings, missing_tools
+from kazesynth.core import EncoderSettings, JobSpec, MuxSpec, OnFailure, State, TaskKind, TrackSpec, default_paths
+from kazesynth.ipc import read_info
 from kazesynth.store import InstanceLock, Store
 
 TESTS_DIR = Path(__file__).parent

@@ -8,8 +8,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path, PurePath
 
 from ..adapters import Adapter
-from ..core.exception import ConfigError
-from ..core.model import EncoderSettings, JobSpec
+from ..core import ConfigError, EncoderSettings, JobSpec
 from .jobfile import parse_job
 from .project import ProjectConfig
 from .toml_io import Table

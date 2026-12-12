@@ -12,9 +12,8 @@ from textual.validation import Integer
 from textual.widgets import Button, Checkbox, DataTable, Footer, Header, Input, Label, Select, Static
 
 from ...adapters import mkvmerge
-from ...config.settings import Settings
-from ...config.toml_io import may_have_comments
-from ...core.model import OnDone, OnFailure
+from ...config import Settings, may_have_comments
+from ...core import OnDone, OnFailure
 from ..base import KazeScreen, PathSuggester, selected_row_key, theme_color, unquote
 from ..dialogs import ConfirmDialog, PromptDialog
 

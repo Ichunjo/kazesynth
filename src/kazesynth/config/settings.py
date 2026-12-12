@@ -5,8 +5,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
-from ..core.exception import ConfigError
-from ..core.model import OnDone, OnFailure
+from ..core import ConfigError, OnDone, OnFailure
 from .toml_io import Table, TomlValue, dump_toml
 
 SETTINGS_KEYS = {"theme", "default_python", "on_failure", "on_done", "max_parallel_jobs", "keep_awake", "tools"}

@@ -1,7 +1,7 @@
 from rich.console import Console
 from rich.text import Text
 
-from ..core.model import State
+from ..core import State
 
 out = Console(markup=False, emoji=False, highlight=False, soft_wrap=True)
 err = Console(stderr=True, markup=False, emoji=False, highlight=False, soft_wrap=True)

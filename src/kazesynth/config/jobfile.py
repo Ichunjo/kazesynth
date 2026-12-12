@@ -10,8 +10,7 @@ from pathlib import Path
 import tomlkit
 
 from ..adapters import Adapter
-from ..core.exception import ConfigError
-from ..core.model import RAW_FOLDER, EncoderSettings, ExtraInput, JobSpec, MuxSpec, NodeRef, TrackSpec
+from ..core import RAW_FOLDER, ConfigError, EncoderSettings, ExtraInput, JobSpec, MuxSpec, NodeRef, TrackSpec
 from .encoder import ENCODER_KEYS, resolve_encoder
 from .project import ProjectConfig
 from .toml_io import Table, check_writable

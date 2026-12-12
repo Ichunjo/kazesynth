@@ -5,12 +5,8 @@ from pathlib import Path
 import pytest
 
 from kazesynth.adapters import OptionValue
-from kazesynth.config.encoder import parse_option_value
-from kazesynth.config.presets import load_presets
-from kazesynth.config.project import ProjectConfig
-from kazesynth.config.settings import Settings
-from kazesynth.core.exception import ConfigError
-from kazesynth.core.model import EncoderSettings, OnDone, OnFailure
+from kazesynth.config import ProjectConfig, Settings, load_presets, parse_option_value
+from kazesynth.core import ConfigError, EncoderSettings, OnDone, OnFailure
 
 
 def test_missing_settings_file_gives_defaults(tmp_path: Path) -> None:

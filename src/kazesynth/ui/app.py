@@ -9,18 +9,10 @@ from textual.suggester import SuggestFromList
 from textual.widgets import HelpPanel
 
 from ..adapters import ADAPTERS, Adapter
-from ..config.jobfile import load_job_file
-from ..config.presets import load_presets
-from ..config.project import ProjectConfig
-from ..config.settings import Settings
-from ..core.exception import ConfigError, DaemonError
-from ..core.model import EncoderSettings, JobSpec, Shutdown
-from ..core.paths import Paths, default_paths
-from ..ipc import power
-from ..ipc.client import DaemonStarter, RemoteScheduler, start_daemon
-from ..ipc.control import ControlEvent, ShutdownChanged
-from ..ipc.live import LiveState
-from ..run.workerpkg import worker_path
+from ..config import ProjectConfig, Settings, load_job_file, load_presets
+from ..core import ConfigError, DaemonError, EncoderSettings, JobSpec, Paths, Shutdown, default_paths
+from ..ipc import ControlEvent, DaemonStarter, LiveState, RemoteScheduler, ShutdownChanged, power, start_daemon
+from ..run import worker_path
 from ..store import Store
 from .base import PathSuggester, SchedulerUpdate
 from .commands import SlashCommands

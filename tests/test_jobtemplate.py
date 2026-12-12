@@ -5,10 +5,8 @@ from pathlib import Path
 import pytest
 
 from kazesynth.adapters import ADAPTERS
-from kazesynth.config.jobtemplate import expand, parse_assignments, parse_values, template_queue
-from kazesynth.config.project import ProjectConfig
-from kazesynth.core.exception import ConfigError
-from kazesynth.core.model import EncoderSettings
+from kazesynth.config import ProjectConfig, expand, parse_assignments, parse_values, template_queue
+from kazesynth.core import ConfigError, EncoderSettings
 
 GLOBAL_PRESETS = {"x265-slow": EncoderSettings(tool="x265", options={"preset": "slow", "crf": 18})}
 

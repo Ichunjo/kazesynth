@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 
 from ..adapters import Adapter, mkvmerge
-from ..core.model import JobSpec
+from ..core import JobSpec
 from .settings import Settings
 
 

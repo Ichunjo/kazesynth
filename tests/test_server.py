@@ -13,26 +13,37 @@ from pathlib import Path
 
 import pytest
 
-from kazesynth.config.settings import Settings
-from kazesynth.core.events import JobChanged, JobPaused, QueueChanged, TaskChanged
-from kazesynth.core.exception import AlreadyRunningError, DaemonError
-from kazesynth.core.model import FrameRange, OnDone, OnFailure, Shutdown, State
-from kazesynth.core.paths import Paths
-from kazesynth.ipc.client import RemoteScheduler
-from kazesynth.ipc.control import (
+from kazesynth.config import Settings
+from kazesynth.core import (
+    AlreadyRunningError,
+    DaemonError,
+    FrameRange,
+    JobChanged,
+    JobPaused,
+    OnDone,
+    OnFailure,
+    Paths,
+    QueueChanged,
+    Shutdown,
+    State,
+    TaskChanged,
+)
+from kazesynth.ipc import (
     CONTROL_VERSION,
     HOST,
     LINE_LIMIT,
     ControlEvent,
     ControlInfo,
+    JobServer,
+    RemoteScheduler,
     ShutdownChanged,
     decode,
     encode,
     read_info,
+    serve_jobs,
     write_info,
 )
-from kazesynth.ipc.server import JobServer, serve_jobs
-from kazesynth.run.planning import CLOSED_REASON
+from kazesynth.run import CLOSED_REASON
 from kazesynth.store import InstanceLock, Store
 
 from .helpers import FAKES, PowerRecorder, SchedulerRecorder, connected, failing_spec, slow_spec, start_host

@@ -15,24 +15,27 @@ from typing import override
 import pytest
 
 from kazesynth.adapters import ADAPTERS, Adapter, OptionValue
-from kazesynth.config.settings import Settings
-from kazesynth.core.annexb import Codec, scan
-from kazesynth.core.events import JobPaused, Progress, QueueChanged, TaskOutput
-from kazesynth.core.model import (
+from kazesynth.config import Settings
+from kazesynth.core import (
+    Codec,
     EncoderSettings,
     FrameRange,
+    JobPaused,
     JobSpec,
     MuxSpec,
     OnDone,
     OnFailure,
+    Paths,
+    Progress,
+    QueueChanged,
     State,
     TaskKind,
+    TaskOutput,
     TrackMeta,
     TrackSpec,
+    scan,
 )
-from kazesynth.core.paths import Paths
-from kazesynth.run.planning import CLOSED_REASON, plan_tasks
-from kazesynth.run.scheduler import Scheduler
+from kazesynth.run import CLOSED_REASON, Scheduler, plan_tasks
 from kazesynth.store import CONTINUE_REASON, Store
 from kazesynth_worker.protocol import NodeInfo
 

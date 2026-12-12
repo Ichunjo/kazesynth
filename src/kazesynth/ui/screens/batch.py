@@ -10,11 +10,8 @@ from textual.containers import VerticalScroll
 from textual.widgets import Button, Footer, Header, Input, Label, Select, SelectionList, Static
 from textual.widgets.selection_list import Selection
 
-from ...config.jobtemplate import expand, parse_assignments, template_queue
-from ...config.project import ProjectConfig
-from ...config.tools import missing_tools
-from ...core.exception import ConfigError
-from ...core.model import JobSpec
+from ...config import ProjectConfig, expand, missing_tools, parse_assignments, template_queue
+from ...core import ConfigError, JobSpec
 from ..base import KazeScreen
 from ..dialogs import ConfirmDialog
 

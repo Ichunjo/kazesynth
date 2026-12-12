@@ -6,8 +6,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.widgets import DataTable, Footer, Header, Static
 
-from ...core.events import TaskOutput
-from ...core.model import OnDone, OnFailure, QueueRecord, State
+from ...core import OnDone, OnFailure, QueueRecord, State, TaskOutput
 from ..base import KazeScreen, SchedulerUpdate, progress_bar, selected_row_key
 from ..dialogs import ConfirmDialog, PromptDialog
 

@@ -9,10 +9,7 @@ from typing import NamedTuple
 
 from kazesynth_worker.protocol import VideoNodeInfo
 
-from ..core import annexb
-from ..core.annexb import Codec, Cut
-from ..core.exception import TaskFailedError
-from ..core.model import FrameRange
+from ..core import Codec, Cut, FrameRange, TaskFailedError, annexb
 from .continuation import CHUNK, copy_bytes, part_path, remove_parts, shift_zones
 
 PIECE = "patch"

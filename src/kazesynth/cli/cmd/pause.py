@@ -1,7 +1,7 @@
 """Pause and resume the running encode of a job, like `p` in the TUI."""
 
-from ...core.exception import DaemonError
-from ...ipc.client import RemoteScheduler
+from ...core import DaemonError
+from ...ipc import RemoteScheduler
 from ..helpers import Context, for_each_job
 
 NOT_RUNNING_JOBS = "No Kazé process is running jobs."

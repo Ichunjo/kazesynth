@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from kazesynth.core.model import NodeRef
-from kazesynth.run.workerio import WorkerError, find_output, probe
+from kazesynth.core import NodeRef, WorkerError
+from kazesynth.run import find_output, probe
 from kazesynth_worker.protocol import AudioNodeInfo, NodeInfo, VideoNodeInfo
 
 PROPS_SCRIPT = Path(__file__).parent / "scripts" / "props.vpy"

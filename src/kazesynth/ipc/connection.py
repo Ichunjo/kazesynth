@@ -6,7 +6,7 @@ import os
 from collections.abc import Awaitable, Callable, Iterable
 from typing import Final
 
-from ..core.model import Shutdown
+from ..core import Shutdown
 from .control import CONTROL_VERSION, ControlEvent, Message, ShutdownChanged, decode, encode, event_to_dict
 
 HELLO_TIMEOUT: Final = 10.0

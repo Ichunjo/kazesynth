@@ -4,9 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from kazesynth.config.jobfile import JOB_KEYS, MUX_INPUT_KEYS, MUX_KEYS, TRACK_KEYS
-from kazesynth.config.project import PRESET_KEYS
-from kazesynth.config.settings import SETTINGS_KEYS
+from kazesynth.config import JOB_KEYS, MUX_INPUT_KEYS, MUX_KEYS, PRESET_KEYS, SETTINGS_KEYS, TRACK_KEYS
 
 CONFIG_DOCS = Path(__file__).parent.parent / "docs" / "configuration"
 

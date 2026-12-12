@@ -8,9 +8,8 @@ from pathlib import Path
 
 from textual.widgets import Checkbox, DataTable, Input, Select
 
-from kazesynth.config.settings import Settings
-from kazesynth.core.model import OnDone
-from kazesynth.core.paths import Paths
+from kazesynth.config import Settings
+from kazesynth.core import OnDone, Paths
 from kazesynth.ui.dialogs import PromptDialog
 from kazesynth.ui.screens.settings import SettingsScreen
 

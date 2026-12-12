@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from kazesynth.adapters import ADAPTERS
-from kazesynth.core.model import (
+from kazesynth.core import (
     EncoderSettings,
     FrameRange,
     JobSpec,

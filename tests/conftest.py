@@ -17,9 +17,9 @@ from pathlib import Path
 import pytest
 
 from kazesynth.cli import helpers as cli_helpers
-from kazesynth.core.paths import Paths, default_paths
+from kazesynth.core import Paths, default_paths
 from kazesynth.ipc import power
-from kazesynth.run.workerpkg import worker_path
+from kazesynth.run import worker_path
 
 from .helpers import FAKES, PATTERNS, PowerRecorder, start_host, stop_host
 

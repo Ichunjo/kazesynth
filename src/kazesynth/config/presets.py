@@ -3,8 +3,7 @@
 import re
 from pathlib import Path
 
-from ..core.exception import ConfigError
-from ..core.model import EncoderSettings
+from ..core import ConfigError, EncoderSettings
 from .encoder import ENCODER_KEYS
 from .toml_io import Table, TomlValue, dump_toml
 

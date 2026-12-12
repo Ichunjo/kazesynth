@@ -6,8 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from kazesynth.core.annexb import Codec
-from kazesynth.core.exception import TaskFailedError
+from kazesynth.core import Codec, TaskFailedError
 from kazesynth.run.continuation import Plan, Segment, existing_parts, finish, part_path, prepare, shift_zones
 from kazesynth_worker.protocol import Zone
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from kazesynth.run.workerio import script_arg_options
+from kazesynth.run import script_arg_options
 
 
 def _vspipe(vspipe: str, script: Path, container: str, node: int, args: dict[str, str]) -> bytes:

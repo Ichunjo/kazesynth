@@ -11,11 +11,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Final, Literal, Protocol, Self, overload
 
-from ..config.jobfile import spec_to_json
-from ..core.events import JobChanged, JobPaused
-from ..core.exception import DaemonError
-from ..core.model import FrameRange, JobSpec, OnDone, OnFailure, Shutdown, State
-from ..core.paths import Paths
+from ..config import spec_to_json
+from ..core import DaemonError, FrameRange, JobChanged, JobPaused, JobSpec, OnDone, OnFailure, Paths, Shutdown, State
 from .control import (
     CONTROL_VERSION,
     HOST,

@@ -8,7 +8,7 @@ from textual.containers import Vertical
 from textual.widgets import Footer, OptionList, Static
 from textual.widgets.option_list import Option
 
-from ...core.events import TaskOutput
+from ...core import TaskOutput
 from ..base import KazeScreen, SchedulerUpdate
 from ..commands import COMMANDS
 

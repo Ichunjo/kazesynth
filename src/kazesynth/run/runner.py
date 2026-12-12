@@ -18,8 +18,7 @@ from typing import NamedTuple
 from kazesynth_worker.protocol import Command, DoneEvent, ErrorEvent, EventType, ExitCode, decode_line
 
 from ..adapters import Adapter, mkvmerge
-from ..core.events import LogLine, MuxProgress, Progress, RunEvent
-from ..core.types import EncoderProgress, StrOrBytesPath
+from ..core import EncoderProgress, LogLine, MuxProgress, Progress, RunEvent, StrOrBytesPath
 from .workerio import WorkerError, check_hello, child_process_flags, reap, script_arg_options
 
 LINE_LIMIT = 4 << 20

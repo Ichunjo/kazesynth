@@ -12,8 +12,7 @@ from typing import Any
 
 from kazesynth_worker.protocol import PROTOCOL_VERSION, Event, EventType, NodeInfo, decode_line
 
-from ..core.exception import WorkerError
-from ..core.model import NodeRef
+from ..core import NodeRef, WorkerError
 
 
 @dataclass(slots=True)

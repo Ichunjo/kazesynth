@@ -2,8 +2,8 @@
 
 import os
 
-from ...core.events import SchedulerEvent, TaskOutput
-from ...ipc.server import LOCK_WAIT, serve_jobs
+from ...core import SchedulerEvent, TaskOutput
+from ...ipc import LOCK_WAIT, serve_jobs
 from ..helpers import Context, Printer
 
 

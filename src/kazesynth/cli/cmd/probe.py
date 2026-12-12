@@ -5,7 +5,7 @@ from typing import Annotated
 from cyclopts import Parameter
 from rich.text import Text
 
-from ...run.workerio import probe as probe_script
+from ...run import probe as probe_script
 from ..console import err
 from ..helpers import Context, resolve_python, script_args
 

@@ -4,8 +4,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
-from ..core.exception import ConfigError
-from ..core.model import EncoderSettings
+from ..core import ConfigError, EncoderSettings
 from .encoder import ENCODER_KEYS, resolve_encoder
 from .toml_io import Table
 

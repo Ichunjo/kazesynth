@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from ..adapters import Adapter
-from ..core.model import JobSpec, State, TaskKind
+from ..core import JobSpec, State, TaskKind
 
 CLOSED_REASON = "Stopped because Kazé was closed"
 """The reason saved for a job and its task when the scheduler is stopped."""

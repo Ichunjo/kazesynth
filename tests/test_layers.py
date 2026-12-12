@@ -1,7 +1,10 @@
 """
 The package layers: ``core`` < ``adapters`` < ``config`` < ``store`` < ``run`` < ``ipc`` < ``cli``/``ui``.
+
 A module may only import from its own layer and the layers below it,
-so the flat layout cannot creep back and the wire format stays independent of the engine.
+and a cross-layer import goes through the package root (``from ..core import JobSpec``),
+not through an inner module (``from ..core.model import JobSpec``).
+So the flat layout cannot creep back, and the public surface lives in the ``__init__`` files.
 """
 
 import ast
@@ -32,25 +35,31 @@ def layer_of(path: Path) -> str:
     return first if first in LAYERS else "root"
 
 
-def imported_layers(path: Path) -> set[str]:
-    """The top-level Kazé packages this file imports, resolved from relative imports too."""
+def imported_targets(path: Path) -> set[tuple[str, int]]:
+    """The (top-level Kazé package, path depth) this file imports, resolved from relative imports too."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     package = path.relative_to(SRC).parent.parts
-    found: set[str] = set()
+    found: set[tuple[str, int]] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.name.startswith("kazesynth."):
-                    found.add(alias.name.split(".")[1])
+                parts = alias.name.split(".")
+                if len(parts) >= 2 and parts[0] == "kazesynth" and parts[1] != "kazesynth_worker":
+                    found.add((parts[1], len(parts) - 1))
         elif isinstance(node, ast.ImportFrom):
-            if node.module is not None and node.module.startswith("kazesynth."):
-                found.add(node.module.split(".")[1])
+            if (
+                node.module is not None
+                and node.module.startswith("kazesynth.")
+                and not node.module.startswith("kazesynth_worker")
+            ):
+                parts = node.module.split(".")
+                found.add((parts[1], len(parts) - 1))
             elif node.level > 0:
                 base = package[: len(package) - (node.level - 1)]
                 target = [*base, *node.module.split(".")] if node.module else list(base)
                 if target:
-                    found.add(target[0])
-    return {name for name in found if name != "kazesynth_worker"}
+                    found.add((target[0], len(target)))
+    return found
 
 
 def test_every_module_respects_its_layer() -> None:
@@ -60,10 +69,14 @@ def test_every_module_respects_its_layer() -> None:
             continue
         layer = layer_of(path)
         allowed = SPECIAL.get(path.relative_to(SRC).as_posix(), ALLOWED[layer] | {layer})
-        for target in sorted(imported_layers(path)):
+        for target, depth in sorted(imported_targets(path)):
             target_layer = target if target in LAYERS else "root"
             if target_layer not in allowed:
                 errors.append(f"{path.relative_to(SRC)} ({layer}) may not import {target} ({target_layer})")
+            elif target_layer != layer and depth > 1:
+                errors.append(
+                    f"{path.relative_to(SRC)} ({layer}) imports {target} at depth {depth}; use the package root"
+                )
     assert not errors, "\n".join(errors)
 
 

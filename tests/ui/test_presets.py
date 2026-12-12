@@ -11,9 +11,8 @@ from textual.geometry import Region
 from textual.widgets import DataTable, Input, OptionList, Select, Static, TextArea
 
 from kazesynth.adapters import ADAPTERS, OptionValue, options_to_args
-from kazesynth.config.presets import save_preset
-from kazesynth.core.model import EncoderSettings
-from kazesynth.core.paths import Paths
+from kazesynth.config import save_preset
+from kazesynth.core import EncoderSettings, Paths
 from kazesynth.ui.base import selected_row_key
 from kazesynth.ui.dialogs import ChoiceDialog, ConfirmDialog, PromptDialog
 from kazesynth.ui.screens.presets import ARGS_WIDTH, PresetEditScreen, PresetsScreen

@@ -9,8 +9,7 @@ from typing import ClassVar, NamedTuple
 
 from kazesynth_worker.protocol import NodeInfo, OutputFormat
 
-from ..core.annexb import Codec
-from ..core.types import EncoderProgress, OptionValue
+from ..core import Codec, EncoderProgress, OptionValue
 
 
 class OptionKind(StrEnum):

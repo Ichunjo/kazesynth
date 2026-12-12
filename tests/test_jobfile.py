@@ -7,9 +7,8 @@ from pathlib import Path
 import pytest
 
 from kazesynth.adapters import ADAPTERS
-from kazesynth.config.jobfile import job_file_text, load_job_file, spec_from_json, spec_to_json, write_job_file
-from kazesynth.core.exception import ConfigError
-from kazesynth.core.model import EncoderSettings, ExtraInput, TrackMeta
+from kazesynth.config import job_file_text, load_job_file, spec_from_json, spec_to_json, write_job_file
+from kazesynth.core import ConfigError, EncoderSettings, ExtraInput, TrackMeta
 
 PRESETS = {"x265-slow": EncoderSettings(tool="x265", options={"preset": "slow", "crf": 15})}
 

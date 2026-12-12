@@ -8,9 +8,7 @@ from typing import BinaryIO, NamedTuple
 
 from kazesynth_worker.protocol import VideoNodeInfo, Zone
 
-from ..core import annexb
-from ..core.annexb import Codec
-from ..core.exception import TaskFailedError
+from ..core import Codec, TaskFailedError, annexb
 
 CHUNK = 1 << 20
 

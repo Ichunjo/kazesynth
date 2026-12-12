@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from kazesynth.core.paths import default_paths
+from kazesynth.core import default_paths
 
 
 def test_tests_never_use_the_real_folders(isolated_home: Path) -> None:

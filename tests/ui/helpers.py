@@ -15,10 +15,9 @@ import pytest
 from textual.pilot import Pilot
 from textual.widgets import OptionList, Static
 
-from kazesynth.config.settings import Settings
-from kazesynth.core.model import EncoderSettings
-from kazesynth.core.paths import Paths
-from kazesynth.ipc.server import serve_jobs
+from kazesynth.config import Settings
+from kazesynth.core import EncoderSettings, Paths
+from kazesynth.ipc import serve_jobs
 from kazesynth.store import Store
 from kazesynth.ui.app import KazeApp
 from kazesynth.ui.dialogs import ChoiceDialog, ConfirmDialog

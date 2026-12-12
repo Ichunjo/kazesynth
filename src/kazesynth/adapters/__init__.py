@@ -1,4 +1,4 @@
-from ..core.types import EncoderProgress, OptionValue
+from ..core import EncoderProgress, OptionValue
 from .base import Adapter, OptionKind, OptionSpec, flag, options_to_args
 from .objects import ADAPTERS
 

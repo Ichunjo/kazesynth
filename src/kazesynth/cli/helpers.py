@@ -10,34 +10,40 @@ from rich.live import Live
 from rich.text import Text
 
 from ..adapters import ADAPTERS
-from ..config.jobfile import load_job_file
-from ..config.jobtemplate import expand, parse_assignments, template_queue
-from ..config.presets import load_presets
-from ..config.project import ProjectConfig
-from ..config.settings import Settings
-from ..config.tools import missing_tools
-from ..core.events import (
+from ..config import (
+    ProjectConfig,
+    Settings,
+    expand,
+    load_job_file,
+    load_presets,
+    missing_tools,
+    parse_assignments,
+    template_queue,
+)
+from ..core import (
+    ConfigError,
+    EncoderSettings,
+    FrameRange,
     JobChanged,
     JobPaused,
+    JobSpec,
     LogLine,
     MuxProgress,
+    OnDone,
+    OnFailure,
+    Paths,
     Progress,
     QueueChanged,
     RunEvent,
     SchedulerEvent,
+    State,
     TaskChanged,
     TaskOutput,
+    WorkerError,
+    default_paths,
 )
-from ..core.exception import ConfigError
-from ..core.model import EncoderSettings, FrameRange, JobSpec, OnDone, OnFailure, State
-from ..core.paths import Paths, default_paths
-from ..ipc.client import RemoteScheduler
-from ..ipc.control import ControlEvent
-from ..ipc.live import LOADING_SCRIPT, STARTING
-from ..run import envs
-from ..run.scheduler import Scheduler
-from ..run.workerio import WorkerError
-from ..run.workerpkg import worker_path
+from ..ipc import LOADING_SCRIPT, STARTING, ControlEvent, RemoteScheduler
+from ..run import Scheduler, envs, worker_path
 from ..store import Store
 from .console import err, error, styled_reason, styled_state, warning
 

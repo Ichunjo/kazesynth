@@ -15,14 +15,21 @@ from pathlib import Path
 from typing import ClassVar, override
 
 from kazesynth.adapters import Adapter, OptionValue, options_to_args
-from kazesynth.config.settings import Settings
-from kazesynth.core.annexb import Codec
-from kazesynth.core.events import JobChanged, MuxProgress, Progress, TaskChanged, TaskOutput
-from kazesynth.core.model import EncoderSettings, JobSpec, State, TrackSpec
-from kazesynth.core.paths import Paths
-from kazesynth.ipc.client import RemoteScheduler
-from kazesynth.ipc.control import ControlEvent, read_info
-from kazesynth.ipc.server import serve_jobs
+from kazesynth.config import Settings
+from kazesynth.core import (
+    Codec,
+    EncoderSettings,
+    JobChanged,
+    JobSpec,
+    MuxProgress,
+    Paths,
+    Progress,
+    State,
+    TaskChanged,
+    TaskOutput,
+    TrackSpec,
+)
+from kazesynth.ipc import ControlEvent, RemoteScheduler, read_info, serve_jobs
 from kazesynth_worker.protocol import NodeInfo, OutputFormat
 
 TESTS_DIR = Path(__file__).parent

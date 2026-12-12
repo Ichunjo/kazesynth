@@ -1,5 +1,5 @@
-from ...core.model import State
-from ...ipc.client import RemoteScheduler
+from ...core import State
+from ...ipc import RemoteScheduler
 from ..helpers import Context, for_each_job
 
 

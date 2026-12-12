@@ -1,7 +1,7 @@
 from cyclopts import App
 from rich.text import Text
 
-from ...core.model import OnDone, OnFailure, QueueRecord
+from ...core import OnDone, OnFailure, QueueRecord
 from ..console import out, styled_state
 from ..helpers import Context
 

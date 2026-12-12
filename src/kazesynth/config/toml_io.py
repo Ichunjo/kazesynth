@@ -7,9 +7,7 @@ from pathlib import Path
 
 import tomlkit
 
-from ..core.exception import ConfigError
-from ..core.model import EncoderSettings, TrackMeta
-from ..core.types import OptionValue
+from ..core import ConfigError, EncoderSettings, OptionValue, TrackMeta
 
 
 class Table:

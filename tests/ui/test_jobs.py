@@ -12,11 +12,23 @@ import pytest
 from textual.app import App, ComposeResult
 from textual.widgets import DataTable, Input, ProgressBar, Static
 
-from kazesynth.config.jobfile import load_job_file
-from kazesynth.config.settings import Settings
-from kazesynth.core.events import JobChanged, JobPaused, Progress, TaskChanged, TaskOutput
-from kazesynth.core.model import EncoderSettings, FrameRange, JobSpec, OnDone, OnFailure, State, TaskKind, TrackSpec
-from kazesynth.core.paths import Paths
+from kazesynth.config import Settings, load_job_file
+from kazesynth.core import (
+    EncoderSettings,
+    FrameRange,
+    JobChanged,
+    JobPaused,
+    JobSpec,
+    OnDone,
+    OnFailure,
+    Paths,
+    Progress,
+    State,
+    TaskChanged,
+    TaskKind,
+    TaskOutput,
+    TrackSpec,
+)
 from kazesynth.ui.dialogs import ConfirmDialog, PromptDialog
 from kazesynth.ui.screens.jobs import JobDetailScreen, JobsScreen, TaskLog
 from kazesynth.ui.screens.queues import QueuesScreen

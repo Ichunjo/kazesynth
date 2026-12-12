@@ -4,9 +4,7 @@ import math
 from collections.abc import Mapping
 from pathlib import Path
 
-from ..core.exception import ConfigError
-from ..core.model import EncoderSettings
-from ..core.types import OptionValue
+from ..core import ConfigError, EncoderSettings, OptionValue
 from .toml_io import Table
 
 ENCODER_KEYS = {"tool", "binary", "options", "extra_args"}
