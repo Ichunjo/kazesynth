@@ -34,7 +34,7 @@ from kazesynth.ui.screens.jobs import JobDetailScreen, JobsScreen, TaskLog
 from kazesynth.ui.screens.queues import QueuesScreen
 
 from ..helpers import FAKES, LONG, PATTERNS
-from .helpers import SIZE, confirm, connected, footer_keys, make_app, notifications, wait_for
+from .helpers import SIZE, confirm, connected, footer_keys, make_app, notifications, slow_patterns_spec, wait_for
 
 
 async def test_delete_queue(paths: Paths, tmp_path: Path, worker: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -500,19 +500,7 @@ async def test_job_detail_log_survives_leaving_and_reentering_a_running_job(
     paths: Paths, tmp_path: Path, worker: Path, vs_python: Path
 ) -> None:
     app = make_app(paths, worker, Settings(default_python=vs_python))
-    spec = JobSpec(
-        name="slow",
-        script=PATTERNS,
-        python=vs_python,
-        script_args={"frames": "400", "width": "320", "height": "240"},
-        tracks=(
-            TrackSpec(
-                node=0,
-                encoder=EncoderSettings("fake-video", options={"chunk-delay": 0.05}),
-                output=tmp_path / "v.bin",
-            ),
-        ),
-    )
+    spec = slow_patterns_spec(vs_python, tmp_path / "v.bin")
 
     async with app.run_test(size=SIZE) as pilot:
         await connected(pilot, app)

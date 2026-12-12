@@ -5,7 +5,6 @@ The supervisor creates the pipe between the two children, so frame data never pa
 
 import asyncio
 import codecs
-import contextlib
 import os
 import re
 import time
@@ -19,7 +18,7 @@ from kazesynth_worker.protocol import Command, DoneEvent, ErrorEvent, EventType,
 
 from ..adapters import Adapter, mkvmerge
 from ..core import EncoderProgress, LogLine, MuxProgress, Progress, RunEvent, StrOrBytesPath
-from .workerio import WorkerError, check_hello, child_process_flags, reap, script_arg_options
+from .workerio import WorkerError, check_hello, child_process_flags, kill, reap, script_arg_options
 
 LINE_LIMIT = 4 << 20
 LINE_SPLIT = re.compile(r"[\r\n]")
@@ -313,24 +312,21 @@ class EncodeRun:
         await self._kill_all()
 
     def _kill(self) -> None:
-        for process in (self._worker, self._encoder):
-            if process is not None and process.returncode is None:
-                with contextlib.suppress(ProcessLookupError):
-                    process.kill()
+        for process in filter(None, [self._worker, self._encoder]):
+            kill(process)
 
     async def _kill_all(self) -> None:
         """Kill the processes and wait until they exit. The readers read the rest of their pipes."""
-        self._kill()
-        for process in (self._worker, self._encoder):
-            if process is not None:
-                await process.wait()
+        await self._stop_processes(reap_pipes=False)
 
     async def _reap_all(self) -> None:
         """Kill the processes and wait until their pipes close. Only call it when no reader runs."""
+        await self._stop_processes(reap_pipes=True)
+
+    async def _stop_processes(self, *, reap_pipes: bool) -> None:
         self._kill()
-        for process in (self._worker, self._encoder):
-            if process is not None:
-                await reap(process)
+        for process in filter(None, [self._worker, self._encoder]):
+            await (reap(process) if reap_pipes else process.wait())
 
     def _result(self, worker_exit: int, encoder_exit: int, seconds: float) -> EncodeResult:
         written = self._done["frames"] if self._done is not None else self._frames_seen
@@ -377,9 +373,8 @@ class MuxRun:
 
     async def stop(self) -> None:
         self._stop_requested = True
-        if self._process is not None and self._process.returncode is None:
-            with contextlib.suppress(ProcessLookupError):
-                self._process.kill()
+        if self._process is not None:
+            kill(self._process)  # the shared helper from workerio: no-op when the process is gone
 
     async def run(self) -> MuxResult:
         started = time.monotonic()

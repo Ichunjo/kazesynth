@@ -69,9 +69,7 @@ async def run_worker(python: Path, worker: Path, *args: str) -> WorkerOutput:
     try:
         _, stderr = await process.communicate()
     except BaseException:
-        if process.returncode is None:
-            with contextlib.suppress(ProcessLookupError):
-                process.kill()
+        kill(process)
         await reap(process)
         raise
 
@@ -140,6 +138,13 @@ def child_process_flags() -> dict[str, Any]:
         if sys.platform == "win32"
         else {"start_new_session": True}
     )
+
+
+def kill(process: asyncio.subprocess.Process) -> None:
+    """Kill a child that is still running, if there is one."""
+    if process.returncode is None:
+        with contextlib.suppress(ProcessLookupError):
+            process.kill()
 
 
 async def reap(process: asyncio.subprocess.Process) -> None:

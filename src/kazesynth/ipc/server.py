@@ -242,21 +242,13 @@ class JobServer:
                 return scheduler.add_job(self._spec(request), str(request["queue"]))
             case "replace_job":
                 scheduler.replace_job(int(request["job_id"]), self._spec(request), str(request["queue"]))
-            case "remove_job":
-                scheduler.remove_job(int(request["job_id"]))
-            case "retry_job":
-                scheduler.retry_job(int(request["job_id"]))
-            case "continue_job":
-                scheduler.continue_job(int(request["job_id"]))
+            case "remove_job" | "retry_job" | "continue_job":
+                getattr(scheduler, op)(int(request["job_id"]))
             case "patch_job":
                 ranges = [FrameRange(int(start), int(end)) for start, end in request["ranges"]]
                 scheduler.patch_job(int(request["job_id"]), ranges)
-            case "cancel_job":
-                await scheduler.cancel_job(int(request["job_id"]))
-            case "pause_job":
-                await scheduler.pause_job(int(request["job_id"]))
-            case "resume_job":
-                await scheduler.resume_job(int(request["job_id"]))
+            case "cancel_job" | "pause_job" | "resume_job":
+                await getattr(scheduler, op)(int(request["job_id"]))
             case "set_queue_paused":
                 scheduler.set_queue_paused(str(request["name"]), paused=bool(request["paused"]))
             case "update_queue":

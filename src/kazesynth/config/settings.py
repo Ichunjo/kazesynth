@@ -2,6 +2,7 @@
 
 import shutil
 from collections.abc import Mapping
+from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
 
@@ -57,15 +58,8 @@ class Settings(NamedTuple):
         table = Table.load(path)
         table.check_keys(SETTINGS_KEYS)
         default_python = table.string_or_none("default_python")
-
-        try:
-            on_failure = OnFailure(table.string_or_none("on_failure") or OnFailure.STOP)
-        except ValueError:
-            raise ConfigError(f"{path}: `on_failure` must be one of {', '.join(OnFailure)}") from None
-        try:
-            on_done = OnDone(table.string_or_none("on_done") or OnDone.RUNNING)
-        except ValueError:
-            raise ConfigError(f"{path}: `on_done` must be one of {', '.join(OnDone)}") from None
+        on_failure = _choice(table, path, "on_failure", OnFailure, OnFailure.STOP)
+        on_done = _choice(table, path, "on_done", OnDone, OnDone.RUNNING)
 
         return cls(
             default_python=Path(default_python) if default_python else None,
@@ -76,3 +70,10 @@ class Settings(NamedTuple):
             theme=table.string_or_none("theme"),
             keep_awake=table.boolean_or_none("keep_awake") is not False,
         )
+
+
+def _choice[E: StrEnum](table: Table, path: Path, key: str, enum: type[E], default: E) -> E:
+    try:
+        return enum(table.string_or_none(key) or default)
+    except ValueError:
+        raise ConfigError(f"{path}: `{key}` must be one of {', '.join(enum)}") from None

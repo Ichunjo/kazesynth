@@ -21,10 +21,7 @@ class Table:
         return key in self._data
 
     def string_or_none(self, key: str) -> str | None:
-        value = self._data.get(key)
-        if value is None or isinstance(value, str):
-            return value
-        raise self._error(key, "a string")
+        return self._or_none(key, str, "a string")
 
     def string(self, key: str) -> str:
         value = self.string_or_none(key)
@@ -39,10 +36,7 @@ class Table:
         raise self._error(key, "an integer")
 
     def boolean_or_none(self, key: str) -> bool | None:
-        value = self._data.get(key)
-        if value is None or isinstance(value, bool):
-            return value
-        raise self._error(key, "true or false")
+        return self._or_none(key, bool, "true or false")
 
     def str_list(self, key: str) -> tuple[str, ...]:
         value = self._data.get(key, [])
@@ -68,17 +62,13 @@ class Table:
         value = self._data.get(key, {})
         if not isinstance(value, dict):
             raise self._error(key, "a table")
-        return Table({str(k): v for k, v in value.items()}, f"{self.where} [{key}]")
+        return self._wrap(value, f"[{key}]")
 
     def tables(self, key: str) -> list[Table]:
         value = self._data.get(key, [])
         if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
             raise self._error(key, "an array of tables")
-        return [
-            Table({str(k): v for k, v in item.items()}, f"{self.where} [[{key}]] #{number}")
-            for number, item in enumerate(value, 1)
-            if isinstance(item, dict)
-        ]
+        return [self._wrap(item, f"[[{key}]] #{number}") for number, item in enumerate(value, 1)]
 
     def names(self) -> list[str]:
         return list(self._data)
@@ -115,6 +105,14 @@ class Table:
                 return cls(tomllib.load(file), str(path))
         except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
             raise ConfigError(f"{path}: {error}") from error
+
+    def _or_none[T](self, key: str, kind: type[T], expected: str) -> T | None:
+        if (value := self._data.get(key)) is None or isinstance(value, kind):
+            return value
+        raise self._error(key, expected)
+
+    def _wrap(self, data: dict[str, object], where: str) -> Table:
+        return Table(data.copy(), f"{self.where} {where}")
 
     def _error(self, key: str, expected: str) -> ConfigError:
         return ConfigError(f"{self.where}: `{key}` must be {expected}, got {self._data.get(key)!r}")

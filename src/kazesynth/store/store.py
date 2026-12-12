@@ -93,16 +93,16 @@ class Store:
         on_done: OnDone | None = None,
         paused: bool | None = None,
     ) -> None:
-        if concurrency is not None:
-            if concurrency < 1:
-                raise ValueError("concurrency must be at least 1")
-            self._db.execute("UPDATE queues SET concurrency = ? WHERE name = ?", (concurrency, name))
-        if on_failure is not None:
-            self._db.execute("UPDATE queues SET on_failure = ? WHERE name = ?", (str(on_failure), name))
-        if on_done is not None:
-            self._db.execute("UPDATE queues SET on_done = ? WHERE name = ?", (str(on_done), name))
-        if paused is not None:
-            self._db.execute("UPDATE queues SET paused = ? WHERE name = ?", (int(paused), name))
+        if concurrency is not None and concurrency < 1:
+            raise ValueError("concurrency must be at least 1")
+        for column, value in (
+            ("concurrency", concurrency),
+            ("on_failure", None if on_failure is None else str(on_failure)),
+            ("on_done", None if on_done is None else str(on_done)),
+            ("paused", None if paused is None else int(paused)),
+        ):
+            if value is not None:
+                self._db.execute(f"UPDATE queues SET {column} = ? WHERE name = ?", (value, name))
 
     def delete_queue(self, name: str) -> None:
         """Delete a queue that has no jobs. The ``default`` queue cannot be deleted."""
@@ -132,10 +132,8 @@ class Store:
         return None if row is None else self._job(row)
 
     def list_jobs(self, queue: str | None = None) -> list[JobRecord]:
-        if queue is None:
-            rows = self._db.execute("SELECT * FROM jobs ORDER BY position")
-        else:
-            rows = self._db.execute("SELECT * FROM jobs WHERE queue = ? ORDER BY position", (queue,))
+        query = "SELECT * FROM jobs" + ("" if queue is None else " WHERE queue = ?") + " ORDER BY position"
+        rows = self._db.execute(query, () if queue is None else (queue,))
         return [self._job(row) for row in rows]
 
     def pending_jobs(self, queue: str) -> list[JobRecord]:

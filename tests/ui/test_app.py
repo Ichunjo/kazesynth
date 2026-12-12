@@ -9,7 +9,7 @@ from textual.command import CommandList, CommandPalette
 from textual.widgets import HelpPanel
 
 from kazesynth.config import Settings
-from kazesynth.core import EncoderSettings, JobChanged, JobSpec, OnFailure, Paths, State, TrackSpec
+from kazesynth.core import JobChanged, OnFailure, Paths, State
 from kazesynth.ipc import ControlEvent, RemoteScheduler
 from kazesynth.run import CLOSED_REASON
 from kazesynth.store import Store
@@ -21,8 +21,8 @@ from kazesynth.ui.screens.presets import PresetsScreen
 from kazesynth.ui.screens.queues import QueuesScreen
 from kazesynth.ui.screens.settings import SettingsScreen
 
-from ..helpers import FAKES, PATTERNS, PowerRecorder, SchedulerRecorder, failing_spec, slow_spec
-from .helpers import HOSTS, SIZE, choose, connected, header_ready, make_app, notifications, wait_for
+from ..helpers import FAKES, PowerRecorder, SchedulerRecorder, failing_spec, slow_spec
+from .helpers import HOSTS, SIZE, choose, connected, header_ready, make_app, notifications, slow_patterns_spec, wait_for
 
 
 async def test_menu_and_slash_commands(paths: Paths, worker: Path) -> None:
@@ -70,19 +70,7 @@ async def test_quit_with_a_running_job_saves_why_it_stopped(
     paths: Paths, tmp_path: Path, worker: Path, vs_python: Path
 ) -> None:
     app = make_app(paths, worker)
-    spec = JobSpec(
-        name="slow",
-        script=PATTERNS,
-        python=vs_python,
-        script_args={"frames": "400", "width": "320", "height": "240"},
-        tracks=(
-            TrackSpec(
-                node=0,
-                encoder=EncoderSettings("fake-video", options={"chunk-delay": 0.05}),
-                output=tmp_path / "v.bin",
-            ),
-        ),
-    )
+    spec = slow_patterns_spec(vs_python, tmp_path / "v.bin")
 
     # Record whether the app was still running when the job sent its final state.
     running_at_stop: list[bool] = []

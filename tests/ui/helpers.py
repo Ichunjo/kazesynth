@@ -16,13 +16,13 @@ from textual.pilot import Pilot
 from textual.widgets import OptionList, Static
 
 from kazesynth.config import Settings
-from kazesynth.core import EncoderSettings, Paths
+from kazesynth.core import EncoderSettings, JobSpec, Paths, TrackSpec
 from kazesynth.ipc import serve_jobs
 from kazesynth.store import Store
 from kazesynth.ui.app import KazeApp
 from kazesynth.ui.dialogs import ChoiceDialog, ConfirmDialog
 
-from ..helpers import FAKES
+from ..helpers import FAKES, PATTERNS
 
 SIZE = (140, 45)  # the default terminal size for the app tests
 
@@ -55,6 +55,23 @@ def make_app(
         return _Running()
 
     return KazeApp(paths, config, presets, store, worker, adapters=FAKES, start=start_host, project_dir=project_dir)
+
+
+def slow_patterns_spec(vs_python: Path, out: Path) -> JobSpec:
+    """One video track of the patterns script, slow enough to still be running during the test."""
+    return JobSpec(
+        name="slow",
+        script=PATTERNS,
+        python=vs_python,
+        script_args={"frames": "400", "width": "320", "height": "240"},
+        tracks=(
+            TrackSpec(
+                node=0,
+                encoder=EncoderSettings("fake-video", options={"chunk-delay": 0.05}),
+                output=out,
+            ),
+        ),
+    )
 
 
 def notifications(app: KazeApp, monkeypatch: pytest.MonkeyPatch) -> list[str]:

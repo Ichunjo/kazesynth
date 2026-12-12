@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import tomlkit
+import tomlkit.items
 
 from ..adapters import Adapter
 from ..core import RAW_FOLDER, ConfigError, EncoderSettings, ExtraInput, JobSpec, MuxSpec, NodeRef, TrackSpec
@@ -193,6 +194,10 @@ def job_file_text(spec: JobSpec, folder: Path) -> str:
     def path_text(path: Path) -> str:
         return path.relative_to(base).as_posix() if path.is_relative_to(base) else str(path)
 
+    def fill(table: tomlkit.items.AbstractTable, values: Mapping[str, object]) -> None:
+        for key, value in values.items():
+            table[key] = value
+
     try:
         doc = tomlkit.document()
         doc.add(tomlkit.comment("Kazé job file"))
@@ -204,8 +209,7 @@ def job_file_text(spec: JobSpec, folder: Path) -> str:
 
         if spec.script_args:
             args = tomlkit.table()
-            for key, value in spec.script_args.items():
-                args[key] = value
+            fill(args, spec.script_args)
             doc["args"] = args
 
         tracks = tomlkit.aot()
@@ -220,16 +224,14 @@ def job_file_text(spec: JobSpec, folder: Path) -> str:
             if track.encoder.options:
                 check_writable(track.encoder.options)
                 options = tomlkit.inline_table()
-                for key, value in track.encoder.options.items():
-                    options[key] = value
+                fill(options, track.encoder.options)
                 table["options"] = options
 
             if track.encoder.extra_args:
                 table["extra_args"] = list(track.encoder.extra_args)
             table["output"] = path_text(track.output)
 
-            for key, value in track.meta.to_dict().items():
-                table[key] = value
+            fill(table, track.meta.to_dict())
             tracks.append(table)
 
         doc["track"] = tracks
@@ -253,8 +255,7 @@ def job_file_text(spec: JobSpec, folder: Path) -> str:
                 item["track"] = extra.track
                 if extra.args:
                     item["args"] = list(extra.args)
-                for key, value in extra.meta.to_dict().items():
-                    item[key] = value
+                fill(item, extra.meta.to_dict())
                 inputs.append(item)
 
             if inputs:
