@@ -18,7 +18,7 @@ async def encode(
     /,
     *encoder_args: str,
     node: Annotated[NodeRef, Parameter(metavar="INDEX|first|last", show_choices=False)],
-    encoder: Annotated[str, Parameter(metavar="NAME")],
+    encoder: Annotated[str, Parameter(metavar="NAME", choices=sorted(ADAPTERS))],
     output: Annotated[Path, Parameter(name=["--output", "-o"])],
     binary: Annotated[str | None, Parameter(metavar="PATH")] = None,
     python: Path | None = None,
@@ -37,16 +37,14 @@ async def encode(
         script: VapourSynth script.
         encoder_args: Arguments passed to the encoder unchanged. Put them after "--".
         node: Output node index. "first" and "last" pick among the outputs of the kind the encoder needs.
-        encoder: Encoder name, for example x265.
+        encoder: Encoder name.
         output: Encoded file.
         binary: Encoder executable. By default, found in PATH.
         python: Interpreter to use. By default, a venv next to the script.
         arg: Script argument as key=value. Repeat for more arguments.
         opt: Encoder option as key=value, or key alone for a flag. Repeat for more options.
     """
-    if (adapter := ADAPTERS.get(encoder)) is None:
-        raise ValueError(f"Unknown encoder {encoder!r}. Choose one of: {', '.join(sorted(ADAPTERS))}")
-
+    adapter = ADAPTERS[encoder]
     options = _encoder_options(opt)
     args = script_args(arg)
     ctx = Context.get()
