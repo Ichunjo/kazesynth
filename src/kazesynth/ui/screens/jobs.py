@@ -12,7 +12,7 @@ from ...core import JobChanged, JobPaused, JobRecord, LogLine, MuxProgress, Prog
 from ...ipc import LOADING_SCRIPT
 from ...run import parse_ranges
 from ..base import KazeScreen, SchedulerUpdate
-from ..dialogs import ConfirmDialog, PromptDialog, save_job_file_dialog
+from ..dialogs import ConfirmDialog, PromptDialog
 from ..utils import progress_bar, selected_row_key, theme_color
 from .new_job import NewJobScreen
 
@@ -204,7 +204,7 @@ class JobsScreen(_JobActions):
         job_id = self.selected_job_id()
         job = self.kaze.store.get_job(job_id) if job_id is not None else None
         if job is not None:
-            await save_job_file_dialog(self.app, job.spec)
+            await self.kaze.save_job_file_dialog(job.spec)
 
     def action_move_job(self, offset: int) -> None:
         job_id = self.selected_job_id()

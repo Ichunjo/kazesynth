@@ -1,3 +1,4 @@
+import re
 from collections.abc import Awaitable, Mapping
 from pathlib import Path
 from typing import ClassVar, Final, override
@@ -9,7 +10,7 @@ from textual.suggester import SuggestFromList
 from textual.widgets import HelpPanel
 
 from ..adapters import ADAPTERS, Adapter
-from ..config import ProjectConfig, Settings, load_job_file, load_presets
+from ..config import ProjectConfig, Settings, load_job_file, load_presets, write_job_file
 from ..core import ConfigError, DaemonError, EncoderSettings, JobSpec, Paths, Shutdown, default_paths
 from ..ipc import ControlEvent, DaemonStarter, LiveState, RemoteScheduler, ShutdownChanged, power, start_daemon
 from ..run import worker_path
@@ -213,6 +214,41 @@ class KazeApp(App[None]):
             + f"\nThe {word} will fail until you install them or set their path in Settings. Continue?"
         )
         return await self.push_screen_wait(ConfirmDialog(question, "Continue"))
+
+    async def save_job_file_dialog(self, spec: JobSpec) -> bool:
+        """
+        Ask for a path and write ``spec`` as a job file. Must run in a worker.
+
+        Returns True if the file was written.
+        """
+        default = spec.script.parent / f"{re.sub(r'[<>:"/\\|?*]', '_', spec.name)}.toml"
+        prompt = PromptDialog(
+            "Save the job as a file (TOML)",
+            str(default),
+            suggester=PathSuggester(frozenset({".toml"})),
+        )
+        text = await self.push_screen_wait(prompt)
+
+        if not text or not text.strip():
+            return False
+
+        path = Path(text.strip()).expanduser()  # ruff: ignore[blocking-path-call-in-async-function]
+        if not path.suffix:
+            path = path.with_suffix(".toml")
+
+        if path.exists() and not await self.push_screen_wait(
+            ConfirmDialog(f"{path} already exists. Replace it?", "Replace")
+        ):
+            return False
+
+        try:
+            write_job_file(spec, path)
+        except OSError as error:
+            self.notify(f"Cannot write {path}: {error}", severity="error")
+            return False
+
+        self.notify(f"Saved {path}")
+        return True
 
     def notify_paused_queue(self, queue: str) -> None:
         """Warn when a job was added to a paused queue, so it does not look stuck."""

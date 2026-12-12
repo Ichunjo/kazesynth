@@ -1,8 +1,7 @@
-import re
 from pathlib import Path
-from typing import Any, ClassVar, override
+from typing import ClassVar, override
 
-from textual.app import App, ComposeResult
+from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
@@ -10,8 +9,7 @@ from textual.suggester import Suggester
 from textual.widgets import Button, Input, Label, OptionList, Select
 from textual.widgets.option_list import Option
 
-from ..config import write_job_file
-from ..core import ExtraInput, JobSpec, TrackMeta
+from ..core import ExtraInput, TrackMeta
 from .utils import PathSuggester, join_args, split_args, unquote
 
 
@@ -187,39 +185,3 @@ def _flag_value(key: object) -> bool | None:
     if key == "no":
         return False
     return None
-
-
-UNSAFE_FILE_CHARS = re.compile(r'[<>:"/\\|?*]')
-
-
-async def save_job_file_dialog(app: App[Any], spec: JobSpec) -> bool:
-    """
-    Ask for a path and write ``spec`` as a job file. Must run in a worker.
-
-    Returns True if the file was written.
-    """
-
-    default = spec.script.parent / f"{UNSAFE_FILE_CHARS.sub('_', spec.name)}.toml"
-    prompt = PromptDialog("Save the job as a file (TOML)", str(default), suggester=PathSuggester(frozenset({".toml"})))
-    text = await app.push_screen_wait(prompt)
-
-    if not text or not text.strip():
-        return False
-
-    path = Path(text.strip()).expanduser()  # ruff: ignore[blocking-path-call-in-async-function]
-    if not path.suffix:
-        path = path.with_suffix(".toml")
-
-    if path.exists() and not await app.push_screen_wait(
-        ConfirmDialog(f"{path} already exists. Replace it?", "Replace")
-    ):
-        return False
-
-    try:
-        write_job_file(spec, path)
-    except OSError as error:
-        app.notify(f"Cannot write {path}: {error}", severity="error")
-        return False
-
-    app.notify(f"Saved {path}")
-    return True

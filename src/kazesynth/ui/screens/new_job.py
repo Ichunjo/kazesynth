@@ -43,7 +43,7 @@ from ...core import (
 )
 from ...run import EnvironmentInfo, envs, find_output, probe
 from ..base import KazeScreen
-from ..dialogs import ChoiceDialog, ConfirmDialog, ExtraInputDialog, PromptDialog, save_job_file_dialog
+from ..dialogs import ChoiceDialog, ConfirmDialog, ExtraInputDialog, PromptDialog
 from ..utils import PathSuggester, join_args, parse_key_values, selected_row_key, split_args, theme_color, unquote
 
 _STEPS = ("step-script", "step-python", "step-nodes", "step-output")
@@ -770,9 +770,8 @@ class NewJobScreen(KazeScreen):
 
     @textual.work(exclusive=True)
     async def _save_job_file(self) -> None:
-        spec = self._checked_spec()
-        if spec is not None:
-            await save_job_file_dialog(self.app, spec)
+        if (spec := self._checked_spec()) is not None:
+            await self.kaze.save_job_file_dialog(spec)
 
 
 def _extra_cells(extra: ExtraInput) -> tuple[str | Text, ...]:
