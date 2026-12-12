@@ -199,10 +199,14 @@ They work without queues or a background process.
     ```bash
     kaze encode ep01.vpy --node 0 --encoder x265 -o ep01.hevc --opt crf=16
     kaze encode ep01.vpy --node 0 --encoder x265 -o ep01.hevc -- --crf 16
+    kaze encode ep01.vpy --node 0 --preset x265-slow -o ep01.hevc
     ```
 
     `--opt` takes an option as `key=value`, or a key alone for a flag, and arguments after `--` go to the encoder unchanged.
     `--binary` sets the encoder executable.
+    `--preset NAME` uses a saved [preset](configuration/presets.md), global or of the project of the current folder,
+    instead of `--encoder`. The preset gives the encoder, and `--opt`, `--binary`
+    and the arguments after `--` adjust it, the same way a track adjusts a preset in a job file.
 
 Unlike jobs, these three commands do not use `default_python`.
 Without `--python`, they use a venv next to the script or in a parent folder.

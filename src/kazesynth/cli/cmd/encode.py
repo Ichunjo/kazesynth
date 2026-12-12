@@ -5,8 +5,8 @@ from cyclopts import Parameter
 from rich.text import Text
 
 from ...adapters import ADAPTERS, OptionValue
-from ...config import parse_option_value
-from ...core import NodeRef, WorkerError
+from ...config import ProjectConfig, parse_option_value
+from ...core import ConfigError, EncoderSettings, NodeRef, WorkerError
 from ...ipc import LOADING_SCRIPT
 from ...run import EncodeRun, EncodeSpec, Status, find_output, format_command, probe
 from ..console import STATE_STYLES, err, styled_state
@@ -18,8 +18,9 @@ async def encode(
     /,
     *encoder_args: str,
     node: Annotated[NodeRef, Parameter(metavar="INDEX|first|last", show_choices=False)],
-    encoder: Annotated[str, Parameter(metavar="NAME", choices=sorted(ADAPTERS))],
     output: Annotated[Path, Parameter(name=["--output", "-o"])],
+    encoder: Annotated[str | None, Parameter(metavar="NAME", choices=sorted(ADAPTERS))] = None,
+    preset: Annotated[str | None, Parameter(metavar="NAME")] = None,
     binary: Annotated[str | None, Parameter(metavar="PATH")] = None,
     python: Path | None = None,
     arg: Annotated[list[str] | None, Parameter(metavar="KEY=VALUE")] = None,
@@ -31,27 +32,44 @@ async def encode(
     ```bash
     kaze encode ep01.vpy --node 0 --encoder x265 -o ep01.hevc --opt crf=16
     kaze encode ep01.vpy --node 0 --encoder x265 -o ep01.hevc -- --crf 16
+    kaze encode ep01.vpy --node 0 --preset x265-slow -o ep01.hevc
     ```
 
     Args:
         script: VapourSynth script.
         encoder_args: Arguments passed to the encoder unchanged. Put them after "--".
         node: Output node index. "first" and "last" pick among the outputs of the kind the encoder needs.
-        encoder: Encoder name.
         output: Encoded file.
-        binary: Encoder executable. By default, found in PATH.
+        encoder: Encoder name. By default, the tool of the preset.
+        preset: A saved preset, global or of the project of the current folder.
+        binary: Encoder executable. By default, the preset's, then found in PATH.
         python: Interpreter to use. By default, a venv next to the script.
         arg: Script argument as key=value. Repeat for more arguments.
-        opt: Encoder option as key=value, or key alone for a flag. Repeat for more options.
+        opt: Encoder option as key=value, or key alone for a flag. Replaces the same preset option.
     """
-    adapter = ADAPTERS[encoder]
-    options = _encoder_options(opt)
-    args = script_args(arg)
     ctx = Context.get()
+    base = _find_preset(ctx.presets, preset) if preset is not None else None
+    tool = encoder if encoder is not None else base.tool if base is not None else None
 
-    found = ctx.settings.resolve_binary(adapter.name, adapter.default_binary, binary)
+    if tool is None:
+        raise ConfigError("pass --encoder or --preset")
+    if base is not None and encoder is not None and base.tool != encoder:
+        raise ConfigError(f"preset {preset!r} uses {base.tool}, not {encoder}")
+
+    settings = base if base is not None else EncoderSettings(tool)
+    adapter, settings = (
+        ADAPTERS[tool],
+        settings._replace(
+            options={**settings.options, **_encoder_options(opt)},
+            extra_args=(*settings.extra_args, *encoder_args),
+        ),
+    )
+    args = script_args(arg)
+
+    explicit = binary or settings.binary
+    found = ctx.settings.resolve_binary(adapter.name, adapter.default_binary, explicit)
     if found is None:
-        where = binary or ctx.settings.tools.get(adapter.name) or f"{adapter.default_binary} in PATH"
+        where = explicit or ctx.settings.tools.get(adapter.name) or f"{adapter.default_binary} in PATH"
         raise WorkerError(f"{adapter.name} was not found ({where}). Pass --binary.")
 
     script_python = resolve_python(script, python)
@@ -61,8 +79,8 @@ async def encode(
         output_node = find_output(outputs, node, video=adapter.is_video)
 
         frames = output_node["num_frames"]
-        command = adapter.build_args(found, output, output_node, options=options, extra_args=encoder_args)
-        p.line(f"Encoder command: {format_command(command)}")
+        cmd = adapter.build_args(found, output, output_node, options=settings.options, extra_args=settings.extra_args)
+        p.line(f"Encoder command: {format_command(cmd)}")
 
         spec = EncodeSpec(
             python=script_python,
@@ -70,7 +88,7 @@ async def encode(
             script=script,
             node=output_node["index"],
             adapter=adapter,
-            encoder_command=command,
+            encoder_command=cmd,
             expected_frames=frames,
             script_args=args,
         )
@@ -98,3 +116,14 @@ def _encoder_options(items: list[str] | None) -> dict[str, OptionValue]:
             raise ValueError(f"--opt expects key or key=value, got {item!r}")
         result[key] = parse_option_value(value) if sep else True
     return result
+
+
+def _find_preset(presets: dict[str, EncoderSettings], name: str) -> EncoderSettings:
+    if (project := ProjectConfig.find(Path.cwd(), presets)) is not None:
+        presets = {**presets, **project.presets}
+
+    if name not in presets:
+        known = ", ".join(sorted(presets)) or "none"
+        raise ConfigError(f"unknown preset {name!r} (known presets: {known})")
+
+    return presets[name]

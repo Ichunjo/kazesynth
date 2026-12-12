@@ -34,6 +34,7 @@ from kazesynth.config import (
     ProjectConfig,
     expand,
     load_job_file,
+    save_preset,
     template_queue,
 )
 from kazesynth.core import (
@@ -355,6 +356,34 @@ def test_batch_without_a_project(
     monkeypatch.chdir(tmp_path)
     assert main(["batch", "show"]) == 1
     assert "there is no kaze.toml or pyproject.toml with [tool.kaze]" in capsys.readouterr().err
+
+
+def test_encode_needs_an_encoder_or_a_preset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert main(["encode", "ep01.vpy", "--node", "0", "-o", "ep01.hevc"]) == 1
+    assert "pass --encoder or --preset" in capsys.readouterr().err
+
+
+def test_encode_unknown_preset(
+    paths: Paths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    save_preset(paths.presets_dir, "slow", EncoderSettings("x265"))
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["encode", "ep01.vpy", "--node", "0", "-o", "ep01.hevc", "--preset", "fast"]) == 1
+    assert "unknown preset 'fast' (known presets: slow)" in capsys.readouterr().err
+
+
+def test_encode_preset_tool_must_match_the_encoder(
+    paths: Paths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    save_preset(paths.presets_dir, "slow", EncoderSettings("x265"))
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["encode", "ep01.vpy", "--node", "0", "-o", "ep01.hevc", "--encoder", "x264", "--preset", "slow"]) == 1
+    assert "preset 'slow' uses x265, not x264" in capsys.readouterr().err
 
 
 def test_run_shuts_down_when_done(
