@@ -8,12 +8,13 @@ import pytest
 from textual.command import CommandList, CommandPalette
 from textual.widgets import HelpPanel
 
-from kazesynth.client import RemoteScheduler
-from kazesynth.config import Settings
-from kazesynth.control import ControlEvent
-from kazesynth.model import EncoderSettings, JobSpec, OnFailure, State, TrackSpec
-from kazesynth.paths import Paths
-from kazesynth.scheduler import CLOSED_REASON, JobChanged
+from kazesynth.config.settings import Settings
+from kazesynth.core.events import JobChanged
+from kazesynth.core.model import EncoderSettings, JobSpec, OnFailure, State, TrackSpec
+from kazesynth.core.paths import Paths
+from kazesynth.ipc.client import RemoteScheduler
+from kazesynth.ipc.control import ControlEvent
+from kazesynth.run.planning import CLOSED_REASON
 from kazesynth.store import Store
 from kazesynth.ui.app import SHUTDOWN_SUBTITLE, KazeApp
 from kazesynth.ui.dialogs import ChoiceDialog

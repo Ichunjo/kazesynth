@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from kazesynth.annexb import Codec
-from kazesynth.continuation import Plan, Segment, existing_parts, finish, part_path, prepare, shift_zones
-from kazesynth.exception import TaskFailedError
+from kazesynth.core.annexb import Codec
+from kazesynth.core.exception import TaskFailedError
+from kazesynth.run.continuation import Plan, Segment, existing_parts, finish, part_path, prepare, shift_zones
 from kazesynth_worker.protocol import Zone
 
 from .helpers import h264_stream

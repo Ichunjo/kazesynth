@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from kazesynth import envs
-from kazesynth.workerio import WorkerError
-from kazesynth.workerpkg import worker_path
+from kazesynth.run import envs
+from kazesynth.run.workerio import WorkerError
+from kazesynth.run.workerpkg import worker_path
 
 
 def _make_venv(path: Path) -> Path:

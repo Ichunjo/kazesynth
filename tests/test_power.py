@@ -1,6 +1,6 @@
 """The shutdown commands. The tests never call the system: ``fake_power`` replaces those functions."""
 
-from kazesynth import power
+from kazesynth.ipc import power
 
 
 def test_shutdown_commands() -> None:

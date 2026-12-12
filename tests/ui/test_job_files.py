@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from textual.widgets import Input, Select, SelectionList, Static
 
-from kazesynth.config import save_preset
-from kazesynth.model import EncoderSettings, OnFailure
-from kazesynth.paths import Paths
+from kazesynth.config.presets import save_preset
+from kazesynth.core.model import EncoderSettings, OnFailure
+from kazesynth.core.paths import Paths
 from kazesynth.ui.dialogs import PromptDialog
 from kazesynth.ui.screens.batch import BatchScreen
 from kazesynth.ui.screens.jobs import JobsScreen

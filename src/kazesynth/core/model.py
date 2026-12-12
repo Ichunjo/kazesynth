@@ -5,7 +5,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal, NamedTuple
 
-from .adapters import OptionValue
+from .types import OptionValue
 
 type NodeRef = int | Literal["first", "last"]
 """An output index, or the first or last output of the kind the encoder needs (video or audio)."""

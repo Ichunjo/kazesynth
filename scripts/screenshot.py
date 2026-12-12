@@ -12,8 +12,8 @@ from typing import NamedTuple
 from fix_svg_lines import convert
 
 from kazesynth.adapters import ADAPTERS
-from kazesynth.config import Settings
-from kazesynth.paths import Paths
+from kazesynth.config.settings import Settings
+from kazesynth.core.paths import Paths
 from kazesynth.store import Store
 from kazesynth.ui.app import KazeApp
 from kazesynth.ui.screens.menu import MainMenu

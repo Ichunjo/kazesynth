@@ -12,7 +12,7 @@ from textual.screen import Screen
 from textual.suggester import Suggester
 from textual.widgets import DataTable
 
-from ..scheduler import SchedulerEvent
+from ..core.events import SchedulerEvent
 
 # ``app`` imports this module, so a plain import would be circular.
 lazy from .app import KazeApp

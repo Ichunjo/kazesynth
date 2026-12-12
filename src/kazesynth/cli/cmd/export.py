@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from ...jobfile import write_job_file
+from ...config.jobfile import write_job_file
 from ..helpers import Context
 
 

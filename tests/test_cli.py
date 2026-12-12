@@ -23,13 +23,12 @@ from kazesynth.cli.cmd.pause import pause, resume
 from kazesynth.cli.cmd.retry import retry
 from kazesynth.cli.console import styled_log_line
 from kazesynth.cli.helpers import Printer
-from kazesynth.config import PRESET_KEYS, PROJECT_TEMPLATE, ProjectConfig
-from kazesynth.jobfile import JOB_KEYS, MUX_INPUT_KEYS, MUX_KEYS, TEMPLATE, TRACK_KEYS, load_job_file
-from kazesynth.jobtemplate import expand, template_queue
-from kazesynth.model import EncoderSettings, FrameRange, JobSpec, OnFailure, State, TaskKind, TrackSpec
-from kazesynth.paths import Paths, default_paths
-from kazesynth.runner import LogLine, Progress
-from kazesynth.scheduler import JobChanged, QueueChanged, TaskChanged, TaskOutput
+from kazesynth.config.jobfile import JOB_KEYS, MUX_INPUT_KEYS, MUX_KEYS, TEMPLATE, TRACK_KEYS, load_job_file
+from kazesynth.config.jobtemplate import expand, template_queue
+from kazesynth.config.project import PRESET_KEYS, PROJECT_TEMPLATE, ProjectConfig
+from kazesynth.core.events import JobChanged, LogLine, Progress, QueueChanged, TaskChanged, TaskOutput
+from kazesynth.core.model import EncoderSettings, FrameRange, JobSpec, OnFailure, State, TaskKind, TrackSpec
+from kazesynth.core.paths import Paths, default_paths
 from kazesynth.store import Store
 
 from .helpers import FAKES, PowerRecorder, SchedulerRecorder, connected, failing_spec, slow_spec

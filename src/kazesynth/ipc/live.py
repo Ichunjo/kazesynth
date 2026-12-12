@@ -2,10 +2,9 @@
 
 from dataclasses import dataclass
 
+from ..core.events import JobChanged, MuxProgress, Progress, TaskChanged, TaskOutput
+from ..core.model import State
 from .control import ControlEvent
-from .model import State
-from .runner import MuxProgress, Progress
-from .scheduler import JobChanged, TaskChanged, TaskOutput
 
 LOADING_SCRIPT = "loading script…"
 STARTING = "starting…"

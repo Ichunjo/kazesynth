@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from kazesynth.adapters import ADAPTERS, OptionValue
-from kazesynth.runner import ActiveTime, EncodeRun, EncodeSpec, LogLine, MuxRun, Progress, RunEvent, Status
+from kazesynth.core.events import LogLine, Progress, RunEvent
+from kazesynth.run.runner import ActiveTime, EncodeRun, EncodeSpec, MuxRun, Status
 from kazesynth_worker.protocol import (
     PROTOCOL_VERSION,
     EventType,

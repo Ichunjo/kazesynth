@@ -7,7 +7,18 @@ from pathlib import Path
 import pytest
 
 from kazesynth.adapters import EncoderProgress
-from kazesynth.control import (
+from kazesynth.core.events import (
+    JobChanged,
+    JobPaused,
+    LogLine,
+    MuxProgress,
+    Progress,
+    QueueChanged,
+    TaskChanged,
+    TaskOutput,
+)
+from kazesynth.core.model import OnDone, OnFailure, QueueRecord, Shutdown, State
+from kazesynth.ipc.control import (
     ControlEvent,
     ControlInfo,
     ShutdownChanged,
@@ -19,9 +30,6 @@ from kazesynth.control import (
     remove_info,
     write_info,
 )
-from kazesynth.model import OnDone, OnFailure, QueueRecord, Shutdown, State
-from kazesynth.runner import LogLine, MuxProgress, Progress
-from kazesynth.scheduler import JobChanged, JobPaused, QueueChanged, TaskChanged, TaskOutput
 
 EVENTS: list[ControlEvent] = [
     JobChanged(1, State.RUNNING),

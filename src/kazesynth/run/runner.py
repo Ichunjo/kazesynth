@@ -13,50 +13,19 @@ from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal, NamedTuple
+from typing import NamedTuple
 
 from kazesynth_worker.protocol import Command, DoneEvent, ErrorEvent, EventType, ExitCode, decode_line
 
-from .adapters import Adapter, EncoderProgress, mkvmerge
-from .types import StrOrBytesPath
+from ..adapters import Adapter, mkvmerge
+from ..core.events import LogLine, MuxProgress, Progress, RunEvent
+from ..core.types import EncoderProgress, StrOrBytesPath
 from .workerio import WorkerError, check_hello, child_process_flags, reap, script_arg_options
-
-type RunEvent = Progress | MuxProgress | LogLine
 
 LINE_LIMIT = 4 << 20
 LINE_SPLIT = re.compile(r"[\r\n]")
 WORKER_EXIT_GRACE = 10.0
 KEPT_LINES = 15
-
-
-class Progress(NamedTuple):
-    """
-    The progress of an encode.
-    ``frame`` counts encoded frames when the encoder reports them, else frames sent to it.
-    ``fps`` leaves out the time spent paused.
-    """
-
-    frame: int
-    total: int
-    fps: float
-    encoder: EncoderProgress | None
-
-    @property
-    def eta(self) -> str | None:
-        left = max(self.total - self.frame, 0)
-        if left and self.fps <= 0:
-            return None
-        seconds = round(left / self.fps) if left else 0
-        return f"{seconds // 3600}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
-
-
-class MuxProgress(NamedTuple):
-    percent: int
-
-
-class LogLine(NamedTuple):
-    source: Literal["worker", "encoder", "muxer"]
-    text: str
 
 
 class EncodeSpec(NamedTuple):

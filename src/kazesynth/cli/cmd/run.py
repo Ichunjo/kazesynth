@@ -3,9 +3,9 @@ from typing import Annotated
 from cyclopts import Parameter
 from rich.text import Text
 
-from ... import power
-from ...client import RemoteScheduler
-from ...server import serve_jobs
+from ...ipc import power
+from ...ipc.client import RemoteScheduler
+from ...ipc.server import serve_jobs
 from ..helpers import Context, LoadedJob, Printer, load_job_files
 
 

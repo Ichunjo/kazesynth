@@ -10,8 +10,10 @@ from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Sel
 from textual.widgets.data_table import ColumnKey
 
 from ...adapters import ADAPTERS, OptionKind, OptionSpec, OptionValue, options_to_args
-from ...config import ConfigError, may_have_comments, preset_path, save_preset
-from ...model import EncoderSettings
+from ...config.presets import preset_path, save_preset
+from ...config.toml_io import may_have_comments
+from ...core.exception import ConfigError
+from ...core.model import EncoderSettings
 from ..base import KazeScreen, join_args, selected_row_key, split_args, unquote
 from ..dialogs import ChoiceDialog, ConfirmDialog, PromptDialog
 

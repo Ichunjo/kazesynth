@@ -16,10 +16,10 @@ from pathlib import Path
 
 import pytest
 
-from kazesynth import power
 from kazesynth.cli import helpers as cli_helpers
-from kazesynth.paths import Paths, default_paths
-from kazesynth.workerpkg import worker_path
+from kazesynth.core.paths import Paths, default_paths
+from kazesynth.ipc import power
+from kazesynth.run.workerpkg import worker_path
 
 from .helpers import FAKES, PATTERNS, PowerRecorder, start_host, stop_host
 

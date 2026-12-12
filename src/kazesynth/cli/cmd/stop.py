@@ -1,5 +1,5 @@
-from ...client import RemoteScheduler
-from ...paths import default_paths
+from ...core.paths import default_paths
+from ...ipc.client import RemoteScheduler
 
 
 async def stop() -> int:

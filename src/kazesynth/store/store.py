@@ -9,10 +9,10 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Self
 
-from .adapters import Adapter
-from .config import ConfigError
-from .jobfile import spec_from_json, spec_to_json
-from .model import FrameRange, JobRecord, JobSpec, OnDone, OnFailure, QueueRecord, State, TaskKind, TaskRecord
+from ..adapters import Adapter
+from ..config.jobfile import spec_from_json, spec_to_json
+from ..core.exception import ConfigError
+from ..core.model import FrameRange, JobRecord, JobSpec, OnDone, OnFailure, QueueRecord, State, TaskKind, TaskRecord
 
 SCHEMA_VERSION = 3  # bump when schema.sql changes, and add a step to MIGRATIONS
 MIGRATIONS = {

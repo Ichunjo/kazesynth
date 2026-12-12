@@ -6,7 +6,6 @@ Clients read job lists from the store.
 
 import asyncio
 import contextlib
-import hmac
 import logging
 import math
 import os
@@ -18,31 +17,29 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
+from ..adapters import ADAPTERS, Adapter
+from ..config.jobfile import spec_from_json
+from ..config.settings import Settings
+from ..core.events import JobChanged, JobPaused, MuxProgress, Progress, SchedulerEvent, TaskChanged, TaskOutput
+from ..core.exception import AlreadyRunningError, ConfigError
+from ..core.model import FrameRange, JobSpec, OnDone, OnFailure, Shutdown, State
+from ..core.paths import Paths
+from ..run.scheduler import Scheduler
+from ..store import InstanceLock, Store
 from . import power
-from .adapters import ADAPTERS, Adapter
-from .config import Settings
+from .connection import ClientConnection
 from .control import (
-    CONTROL_VERSION,
     HOST,
     LINE_LIMIT,
     ControlEvent,
     ControlInfo,
     Message,
     ShutdownChanged,
-    decode,
     encode,
     event_to_dict,
     remove_info,
     write_info,
 )
-from .exception import AlreadyRunningError, ConfigError
-from .jobfile import spec_from_json
-from .lock import InstanceLock
-from .model import FrameRange, JobSpec, OnDone, OnFailure, Shutdown, State
-from .paths import Paths
-from .runner import MuxProgress, Progress
-from .scheduler import JobChanged, JobPaused, Scheduler, SchedulerEvent, TaskChanged, TaskOutput
-from .store import Store
 
 WRITE_BUFFER_LIMIT: Final = 4 << 20
 """A client that stops reading is dropped when this much data waits for it. It can reconnect."""
@@ -98,7 +95,20 @@ class JobServer:
 
     async def start(self, *, background: bool) -> ControlInfo:
         """Listen on a free loopback port. Returns what the connection file must hold."""
-        self._server = await asyncio.start_server(self._serve_client, HOST, 0, limit=LINE_LIMIT)
+
+        def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+            return ClientConnection(
+                reader,
+                writer,
+                token=self._token,
+                replay=lambda: [event for events in self._replay.values() for event in events.values()],
+                shutdown=lambda: self._shutdown,
+                answer=self._answer,
+                register=self._register_client,
+                unregister=self._unregister_client,
+            ).serve()
+
+        self._server = await asyncio.start_server(handle, HOST, 0, limit=LINE_LIMIT)
         port = int(self._server.sockets[0].getsockname()[1])
         return ControlInfo(pid=os.getpid(), port=port, token=self._token, background=background)
 
@@ -187,48 +197,15 @@ class JobServer:
                 pass
 
     # Clients
-    async def _serve_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        try:
-            async with asyncio.timeout(10):
-                hello = decode(await reader.readline())
-            if not self._accept(hello, writer):
-                return
+    def _register_client(self, writer: asyncio.StreamWriter) -> None:
+        self._clients.add(writer)
 
-            # No await between the replay and this line, so the client misses no event.
-            self._clients.add(writer)
-            await writer.drain()
-            while line := await reader.readline():
-                reply = await self._answer(decode(line))
-                if writer in self._clients:
-                    writer.write(encode(reply))
-        except OSError, ValueError:
-            pass  # the client went away, or sent something that is not a message
-        finally:
-            if writer in self._clients:
-                self._clients.discard(writer)
-                self.last_seen = time.monotonic()
-                if not self._clients:  # the grace time starts now, not at the next poll
-                    self.scheduler.wake()
-            writer.close()
-
-    def _accept(self, hello: Message, writer: asyncio.StreamWriter) -> bool:
-        token = str(hello.get("token", "")).encode("utf-8")
-        if hello.get("op") != "hello" or not hmac.compare_digest(token, self._token.encode("utf-8")):
-            writer.write(encode({"error": "Wrong token. Restart the TUI or the command."}))
-            return False
-
-        if hello.get("version") != CONTROL_VERSION:
-            writer.write(encode({"error": f"Control version {hello.get('version')} is not {CONTROL_VERSION}."}))
-            return False
-
-        writer.write(encode({"hello": {"version": CONTROL_VERSION, "pid": os.getpid()}}))
-        for events in self._replay.values():
-            for event in events.values():
-                writer.write(encode({"event": event_to_dict(event)}))
-        if self._shutdown is Shutdown.ARMED:
-            writer.write(encode({"event": event_to_dict(ShutdownChanged(self._shutdown))}))
-
-        return True
+    def _unregister_client(self, writer: asyncio.StreamWriter) -> None:
+        if writer in self._clients:
+            self._clients.discard(writer)
+            self.last_seen = time.monotonic()
+            if not self._clients:  # the grace time starts now, not at the next poll
+                self.scheduler.wake()
 
     async def _answer(self, request: Message) -> Message:
         reply_id = request.get("id")

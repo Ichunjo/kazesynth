@@ -4,7 +4,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import NamedTuple
 
-from ..model import MuxSpec, TrackMeta
+from ..core.model import MuxSpec, TrackMeta
 
 DEFAULT_BINARY = "mkvmerge"
 SUCCESS_EXIT_CODES = frozenset({0, 1})

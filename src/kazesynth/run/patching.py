@@ -9,11 +9,11 @@ from typing import NamedTuple
 
 from kazesynth_worker.protocol import VideoNodeInfo
 
-from . import annexb
-from .annexb import Codec, Cut
+from ..core import annexb
+from ..core.annexb import Codec, Cut
+from ..core.exception import TaskFailedError
+from ..core.model import FrameRange
 from .continuation import CHUNK, copy_bytes, part_path, remove_parts, shift_zones
-from .exception import TaskFailedError
-from .model import FrameRange
 
 PIECE = "patch"
 """The name of the piece files: ``<stem>.patch1<ext>``, ``<stem>.patch2<ext>``..."""

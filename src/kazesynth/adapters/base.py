@@ -9,17 +9,8 @@ from typing import ClassVar, NamedTuple
 
 from kazesynth_worker.protocol import NodeInfo, OutputFormat
 
-from ..annexb import Codec
-
-type OptionValue = str | int | float | bool | None
-
-
-class EncoderProgress(NamedTuple):
-    frame: int
-    total: int | None
-    fps: float | None
-    bitrate_kbps: float | None
-    eta: str | None
+from ..core.annexb import Codec
+from ..core.types import EncoderProgress, OptionValue
 
 
 class OptionKind(StrEnum):

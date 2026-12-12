@@ -1,4 +1,4 @@
-from ...model import State
+from ...core.model import State
 from ..helpers import Context, for_each_job
 
 

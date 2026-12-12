@@ -27,13 +27,13 @@ from textual.widgets.option_list import Option
 
 from kazesynth_worker.protocol import NodeInfo
 
-from ... import envs
 from ...adapters import mkvmerge
-from ...envs import EnvironmentInfo
-from ...exception import DaemonError
-from ...model import RAW_FOLDER, EncoderSettings, ExtraInput, JobRecord, JobSpec, MuxSpec, TrackMeta, TrackSpec
-from ...tools import missing_tools
-from ...workerio import WorkerError, find_output, probe
+from ...config.tools import missing_tools
+from ...core.exception import DaemonError
+from ...core.model import RAW_FOLDER, EncoderSettings, ExtraInput, JobRecord, JobSpec, MuxSpec, TrackMeta, TrackSpec
+from ...run import envs
+from ...run.envs import EnvironmentInfo
+from ...run.workerio import WorkerError, find_output, probe
 from ..base import (
     KazeScreen,
     PathSuggester,

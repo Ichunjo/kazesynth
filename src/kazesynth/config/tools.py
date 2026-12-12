@@ -2,9 +2,9 @@
 
 from collections.abc import Mapping
 
-from .adapters import Adapter, mkvmerge
-from .config import Settings
-from .model import JobSpec
+from ..adapters import Adapter, mkvmerge
+from ..core.model import JobSpec
+from .settings import Settings
 
 
 def missing_tools(spec: JobSpec, settings: Settings, adapters: Mapping[str, Adapter]) -> list[str]:

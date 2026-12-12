@@ -1,8 +1,8 @@
 from typing import Final, Literal
 
-from ... import power
-from ...client import RemoteScheduler
-from ...exception import DaemonError
+from ...core.exception import DaemonError
+from ...ipc import power
+from ...ipc.client import RemoteScheduler
 from ..helpers import Context
 
 ON: Final = "The computer shuts down when all jobs are done."

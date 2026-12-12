@@ -13,10 +13,20 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Final, NamedTuple, assert_never, cast
 
-from .adapters import EncoderProgress
-from .model import OnDone, OnFailure, QueueRecord, Shutdown, State
-from .runner import LogLine, MuxProgress, Progress, RunEvent
-from .scheduler import JobChanged, JobPaused, QueueChanged, SchedulerEvent, TaskChanged, TaskOutput
+from ..core.events import (
+    JobChanged,
+    JobPaused,
+    LogLine,
+    MuxProgress,
+    Progress,
+    QueueChanged,
+    RunEvent,
+    SchedulerEvent,
+    TaskChanged,
+    TaskOutput,
+)
+from ..core.model import OnDone, OnFailure, QueueRecord, Shutdown, State
+from ..core.types import EncoderProgress
 
 type Message = dict[str, Any]
 

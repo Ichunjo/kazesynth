@@ -4,7 +4,7 @@ from typing import override
 
 from kazesynth_worker.protocol import NodeInfo, OutputFormat
 
-from ..annexb import Codec
+from ..core.annexb import Codec
 from .base import (
     X26X_PRESETS,
     Adapter,

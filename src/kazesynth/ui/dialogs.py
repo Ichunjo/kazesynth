@@ -10,8 +10,8 @@ from textual.suggester import Suggester
 from textual.widgets import Button, Input, Label, OptionList, Select
 from textual.widgets.option_list import Option
 
-from ..jobfile import write_job_file
-from ..model import ExtraInput, JobSpec, TrackMeta
+from ..config.jobfile import write_job_file
+from ..core.model import ExtraInput, JobSpec, TrackMeta
 from .base import PathSuggester, join_args, split_args, unquote
 
 

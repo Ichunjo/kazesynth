@@ -9,12 +9,15 @@ from pathlib import Path
 
 import tomlkit
 
-from .adapters import Adapter
-from .config import ENCODER_KEYS, ConfigError, ProjectConfig, Table, check_writable, resolve_encoder
-from .model import RAW_FOLDER, EncoderSettings, ExtraInput, JobSpec, MuxSpec, NodeRef, TrackSpec
+from ..adapters import Adapter
+from ..core.exception import ConfigError
+from ..core.model import RAW_FOLDER, EncoderSettings, ExtraInput, JobSpec, MuxSpec, NodeRef, TrackSpec
+from .encoder import ENCODER_KEYS, resolve_encoder
+from .project import ProjectConfig
+from .toml_io import Table, check_writable
 
 _META_KEYS = {"language", "name", "default", "forced"}
-# The keys of each table of a job file. TEMPLATE and config.PROJECT_TEMPLATE list them all.
+# The keys of each table of a job file. TEMPLATE and project.PROJECT_TEMPLATE list them all.
 JOB_KEYS = {"name", "script", "python", "args", "track", "mux"}
 TRACK_KEYS = {"node", "preset", "output", *ENCODER_KEYS, *_META_KEYS}
 MUX_KEYS = {"output", "title", "keep_intermediates", "chapters", "attachments", "extra_args", "input"}

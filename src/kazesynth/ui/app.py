@@ -8,18 +8,20 @@ from textual.screen import Screen
 from textual.suggester import SuggestFromList
 from textual.widgets import HelpPanel
 
-from .. import power
 from ..adapters import ADAPTERS, Adapter
-from ..client import DaemonStarter, RemoteScheduler, start_daemon
-from ..config import ConfigError, ProjectConfig, Settings, load_presets
-from ..control import ControlEvent, ShutdownChanged
-from ..exception import DaemonError
-from ..jobfile import load_job_file
-from ..live import LiveState
-from ..model import EncoderSettings, JobSpec, Shutdown
-from ..paths import Paths, default_paths
+from ..config.jobfile import load_job_file
+from ..config.presets import load_presets
+from ..config.project import ProjectConfig
+from ..config.settings import Settings
+from ..core.exception import ConfigError, DaemonError
+from ..core.model import EncoderSettings, JobSpec, Shutdown
+from ..core.paths import Paths, default_paths
+from ..ipc import power
+from ..ipc.client import DaemonStarter, RemoteScheduler, start_daemon
+from ..ipc.control import ControlEvent, ShutdownChanged
+from ..ipc.live import LiveState
+from ..run.workerpkg import worker_path
 from ..store import Store
-from ..workerpkg import worker_path
 from .base import PathSuggester, SchedulerUpdate
 from .commands import SlashCommands
 from .dialogs import ChoiceDialog, PromptDialog

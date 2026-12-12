@@ -1,10 +1,12 @@
 from pathlib import Path
 
 from kazesynth.adapters import ADAPTERS
-from kazesynth.config import ProjectConfig, Settings, load_presets
-from kazesynth.jobfile import load_job_file
-from kazesynth.jobtemplate import expand
-from kazesynth.model import JobSpec, OnDone, OnFailure
+from kazesynth.config.jobfile import load_job_file
+from kazesynth.config.jobtemplate import expand
+from kazesynth.config.presets import load_presets
+from kazesynth.config.project import ProjectConfig
+from kazesynth.config.settings import Settings
+from kazesynth.core.model import JobSpec, OnDone, OnFailure
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
 PRESETS = load_presets(EXAMPLES / "config" / "presets")

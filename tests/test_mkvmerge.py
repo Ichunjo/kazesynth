@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from kazesynth.adapters import mkvmerge
-from kazesynth.model import ExtraInput, MuxSpec, TrackMeta
+from kazesynth.core.model import ExtraInput, MuxSpec, TrackMeta
 
 
 def test_build_args() -> None:

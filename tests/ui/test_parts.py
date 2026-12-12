@@ -9,18 +9,13 @@ import pytest
 from textual.app import App
 
 from kazesynth.adapters import EncoderProgress
-from kazesynth.config import (
-    ConfigError,
-    Settings,
-    TomlValue,
-    dump_toml,
-    load_presets,
-    save_preset,
-)
-from kazesynth.live import LiveState
-from kazesynth.model import EncoderSettings, OnDone, OnFailure, State
-from kazesynth.runner import MuxProgress, Progress
-from kazesynth.scheduler import JobChanged, TaskChanged, TaskOutput
+from kazesynth.config.presets import load_presets, save_preset
+from kazesynth.config.settings import Settings
+from kazesynth.config.toml_io import TomlValue, dump_toml
+from kazesynth.core.events import JobChanged, MuxProgress, Progress, TaskChanged, TaskOutput
+from kazesynth.core.exception import ConfigError
+from kazesynth.core.model import EncoderSettings, OnDone, OnFailure, State
+from kazesynth.ipc.live import LiveState
 from kazesynth.ui.base import (
     PathSuggester,
     join_args,

@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from kazesynth.annexb import Codec, scan
-from kazesynth.exception import TaskFailedError
-from kazesynth.model import FrameRange
-from kazesynth.patching import Piece, finish, parse_ranges, piece_node, prepare
+from kazesynth.core.annexb import Codec, scan
+from kazesynth.core.exception import TaskFailedError
+from kazesynth.core.model import FrameRange
+from kazesynth.run.patching import Piece, finish, parse_ranges, piece_node, prepare
 from kazesynth_worker.protocol import VideoNodeInfo, Zone
 
 from .helpers import flat_y4m, h264_stream, payloads

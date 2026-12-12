@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from ...config import PROJECT_FILE, PROJECT_TEMPLATE, PYPROJECT_FILE
-from ...jobfile import TEMPLATE
+from ...config.jobfile import TEMPLATE
+from ...config.project import PROJECT_FILE, PROJECT_TEMPLATE, PYPROJECT_FILE
 
 
 def template(file: Path, /, *, force: bool = False) -> int:

@@ -11,6 +11,11 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Final, Literal, Protocol, Self, overload
 
+from ..config.jobfile import spec_to_json
+from ..core.events import JobChanged, JobPaused
+from ..core.exception import DaemonError
+from ..core.model import FrameRange, JobSpec, OnDone, OnFailure, Shutdown, State
+from ..core.paths import Paths
 from .control import (
     CONTROL_VERSION,
     HOST,
@@ -24,11 +29,6 @@ from .control import (
     event_from_dict,
     read_info,
 )
-from .exception import DaemonError
-from .jobfile import spec_to_json
-from .model import FrameRange, JobSpec, OnDone, OnFailure, Shutdown, State
-from .paths import Paths
-from .scheduler import JobChanged, JobPaused
 
 CONNECT_TIMEOUT: Final = 5.0
 START_TIMEOUT: Final = 15.0

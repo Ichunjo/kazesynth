@@ -1,4 +1,4 @@
-from ...patching import parse_ranges
+from ...run.patching import parse_ranges
 from ..helpers import Context
 
 

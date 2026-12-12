@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from kazesynth.annexb import Codec, Cut, Scan, parameter_sets, scan
+from kazesynth.core.annexb import Codec, Cut, Scan, parameter_sets, scan
 
 from .helpers import flat_y4m, h264_stream, nal
 

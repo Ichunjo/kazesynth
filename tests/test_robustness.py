@@ -17,13 +17,12 @@ import pytest
 from kazesynth.adapters import ADAPTERS
 from kazesynth.cli import main
 from kazesynth.cli.cmd import daemon as daemon_cmd
-from kazesynth.config import Settings
-from kazesynth.control import read_info
-from kazesynth.lock import InstanceLock
-from kazesynth.model import EncoderSettings, JobSpec, MuxSpec, OnFailure, State, TaskKind, TrackSpec
-from kazesynth.paths import default_paths
-from kazesynth.store import Store
-from kazesynth.tools import missing_tools
+from kazesynth.config.settings import Settings
+from kazesynth.config.tools import missing_tools
+from kazesynth.core.model import EncoderSettings, JobSpec, MuxSpec, OnFailure, State, TaskKind, TrackSpec
+from kazesynth.core.paths import default_paths
+from kazesynth.ipc.control import read_info
+from kazesynth.store import InstanceLock, Store
 
 TESTS_DIR = Path(__file__).parent
 LONG = TESTS_DIR / "scripts" / "long.vpy"

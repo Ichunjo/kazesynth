@@ -8,11 +8,10 @@ from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
 from textual.widgets import DataTable, Footer, Header, ProgressBar, Static, TextArea
 
-from ...live import LOADING_SCRIPT
-from ...model import JobRecord, State
-from ...patching import parse_ranges
-from ...runner import LogLine, MuxProgress, Progress
-from ...scheduler import JobChanged, JobPaused, TaskChanged, TaskOutput
+from ...core.events import JobChanged, JobPaused, LogLine, MuxProgress, Progress, TaskChanged, TaskOutput
+from ...core.model import JobRecord, State
+from ...ipc.live import LOADING_SCRIPT
+from ...run.patching import parse_ranges
 from ..base import KazeScreen, SchedulerUpdate, progress_bar, selected_row_key, theme_color
 from ..dialogs import ConfirmDialog, PromptDialog, save_job_file_dialog
 from .new_job import NewJobScreen

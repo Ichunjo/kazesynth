@@ -9,8 +9,8 @@ import pytest
 from textual.coordinate import Coordinate
 from textual.widgets import Button, Checkbox, DataTable, Input, OptionList, Select, Static, TextArea
 
-from kazesynth.config import Settings
-from kazesynth.model import (
+from kazesynth.config.settings import Settings
+from kazesynth.core.model import (
     EncoderSettings,
     ExtraInput,
     JobRecord,
@@ -21,7 +21,7 @@ from kazesynth.model import (
     TrackMeta,
     TrackSpec,
 )
-from kazesynth.paths import Paths
+from kazesynth.core.paths import Paths
 from kazesynth.ui.dialogs import ExtraInputDialog
 from kazesynth.ui.screens.jobs import JobsScreen
 from kazesynth.ui.screens.new_job import NewJobScreen
