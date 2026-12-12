@@ -1,7 +1,7 @@
 """Common parts of the encoder adapters."""
 
 import re
-from abc import ABC, abstractmethod
+from abc import ABC
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from pathlib import Path
@@ -10,6 +10,9 @@ from typing import ClassVar, NamedTuple
 from kazesynth_worker.protocol import NodeInfo, OutputFormat
 
 from ..core import Codec, EncoderProgress, OptionValue
+
+OUTPUT = "$output"
+"""In ``Adapter.tail_args``: where the output file goes."""
 
 
 class OptionKind(StrEnum):
@@ -98,12 +101,15 @@ class Adapter(ABC):
     """The options the preset editor shows as rows, in display order."""
     stream: ClassVar[Codec | None] = None
     """The raw stream the encoder writes, when Kazé can cut it to continue a stopped encode."""
+    lead_args: ClassVar[Sequence[str]] = ()
+    """Fixed arguments right after the binary."""
+    tail_args: ClassVar[Sequence[str]] = ()
+    """Fixed arguments at the end of the command line. ``OUTPUT`` is the output file."""
 
     @property
     def is_video(self) -> bool:
         return self.input_format is OutputFormat.Y4M
 
-    @abstractmethod
     def build_args(
         self,
         binary: str,
@@ -114,6 +120,24 @@ class Adapter(ABC):
         extra_args: Sequence[str],
     ) -> list[str]:
         """The full command line. The input is always stdin."""
+        tail = [str(output) if arg == OUTPUT else arg for arg in self.tail_args]
+        return [
+            binary,
+            *self.lead_args,
+            *self.probe_args(node, options, extra_args),
+            *options_to_args(options, self.known_options),
+            *extra_args,
+            *tail,
+        ]
+
+    def probe_args(
+        self,
+        node: NodeInfo,
+        options: Mapping[str, OptionValue],
+        extra_args: Sequence[str],
+    ) -> Sequence[str]:
+        """Arguments from the probe, before the user's options. Audio encoders have none."""
+        return ()
 
     def parse_line(self, line: str) -> EncoderProgress | None:
         return None

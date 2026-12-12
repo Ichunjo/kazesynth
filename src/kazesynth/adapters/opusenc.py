@@ -1,11 +1,8 @@
 """The opusenc adapter and the options the preset editor shows for it."""
 
-from collections.abc import Mapping, Sequence
-from pathlib import Path
+from kazesynth_worker.protocol import OutputFormat
 
-from kazesynth_worker.protocol import NodeInfo, OutputFormat
-
-from .base import Adapter, OptionKind, OptionSpec, OptionValue, flag, options_to_args
+from .base import OUTPUT, Adapter, OptionKind, OptionSpec, flag
 
 
 class Opusenc(Adapter):
@@ -13,6 +10,8 @@ class Opusenc(Adapter):
     input_format = OutputFormat.WAV
     default_binary = "opusenc"
     extension = ".opus"
+    lead_args = ("--ignorelength",)
+    tail_args = ("-", OUTPUT)
     known_options = (
         OptionSpec("bitrate", OptionKind.FLOAT, 192.0, "Target bitrate in kbit/s (6 to 256 per channel)"),
         OptionSpec(
@@ -43,14 +42,3 @@ class Opusenc(Adapter):
         flag("downmix-stereo", None, "Downmix to stereo when there are more than 2 channels", false_flag=False),
         OptionSpec("max-delay", OptionKind.INT, None, "Maximum container delay in milliseconds (0 to 1000)"),
     )
-
-    def build_args(
-        self,
-        binary: str,
-        output: Path,
-        node: NodeInfo,
-        *,
-        options: Mapping[str, OptionValue],
-        extra_args: Sequence[str],
-    ) -> list[str]:
-        return [binary, "--ignorelength", *options_to_args(options, self.known_options), *extra_args, "-", str(output)]

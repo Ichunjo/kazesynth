@@ -1,12 +1,10 @@
 """The flac adapter and the options the preset editor shows for it."""
 
 import os
-from collections.abc import Mapping, Sequence
-from pathlib import Path
 
-from kazesynth_worker.protocol import NodeInfo, OutputFormat
+from kazesynth_worker.protocol import OutputFormat
 
-from .base import Adapter, OptionKind, OptionSpec, OptionValue, flag, options_to_args
+from .base import OUTPUT, Adapter, OptionKind, OptionSpec, flag
 
 
 class Flac(Adapter):
@@ -14,6 +12,8 @@ class Flac(Adapter):
     input_format = OutputFormat.W64
     default_binary = "flac"
     extension = ".flac"
+    lead_args = ("--silent", "--force")
+    tail_args = ("--output-name", OUTPUT, "-")
     # flac applies its arguments from left to right. The compression level comes first,
     # so the rows after it change the settings the level chose.
     known_options = (
@@ -35,23 +35,3 @@ class Flac(Adapter):
         flag("verify", True, "Decode the output again and compare"),
         OptionSpec("threads", OptionKind.INT, (os.cpu_count() or 2) // 2, "Encoding threads"),
     )
-
-    def build_args(
-        self,
-        binary: str,
-        output: Path,
-        node: NodeInfo,
-        *,
-        options: Mapping[str, OptionValue],
-        extra_args: Sequence[str],
-    ) -> list[str]:
-        return [
-            binary,
-            "--silent",
-            "--force",
-            *options_to_args(options, self.known_options),
-            *extra_args,
-            "--output-name",
-            str(output),
-            "-",
-        ]

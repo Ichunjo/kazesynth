@@ -1,9 +1,6 @@
-from collections.abc import Mapping, Sequence
-from pathlib import Path
+from kazesynth_worker.protocol import OutputFormat
 
-from kazesynth_worker.protocol import NodeInfo, OutputFormat
-
-from .base import Adapter, OptionKind, OptionSpec, OptionValue, flag, options_to_args
+from .base import OUTPUT, Adapter, OptionKind, OptionSpec, flag
 
 
 class Qaac(Adapter):
@@ -11,6 +8,8 @@ class Qaac(Adapter):
     input_format = OutputFormat.WAV
     default_binary = "qaac64"
     extension = ".m4a"
+    lead_args = ("--ignorelength",)
+    tail_args = ("-o", OUTPUT, "-")
     # tvbr, cvbr, abr and cbr are the rate control modes. Set only one of them.
     known_options = (
         OptionSpec("tvbr", OptionKind.INT, 127, "True VBR quality (0 to 127). Set only one mode"),
@@ -38,22 +37,3 @@ class Qaac(Adapter):
         flag("threading", True, "Multi-threading", false_flag=False),
         flag("no-optimize", True, "Don't optimize MP4 container after encoding", true_flag=False),
     )
-
-    def build_args(
-        self,
-        binary: str,
-        output: Path,
-        node: NodeInfo,
-        *,
-        options: Mapping[str, OptionValue],
-        extra_args: Sequence[str],
-    ) -> list[str]:
-        return [
-            binary,
-            "--ignorelength",
-            *options_to_args(options, self.known_options),
-            *extra_args,
-            "-o",
-            str(output),
-            "-",
-        ]

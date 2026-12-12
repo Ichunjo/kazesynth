@@ -1,30 +1,19 @@
-from collections.abc import Mapping, Sequence
-from pathlib import Path
-from typing import override
-
-from kazesynth_worker.protocol import NodeInfo, OutputFormat
+from kazesynth_worker.protocol import OutputFormat
 
 from ..core import Codec
-from .base import (
-    X26X_PRESETS,
-    Adapter,
-    EncoderProgress,
-    OptionKind,
-    OptionSpec,
-    OptionValue,
-    flag,
-    options_to_args,
-    parse_x26x_progress,
-)
-from .x26x import clip_args, continue_blocker
+from .base import OUTPUT, X26X_PRESETS, OptionKind, OptionSpec, flag
+from .x26x import X26xAdapter
 
 
-class X264(Adapter):
+class X264(X26xAdapter):
     name = "x264"
     input_format = OutputFormat.Y4M
     default_binary = "x264"
     extension = ".264"
     stream = Codec.H264
+    x265 = False
+    lead_args = ("--demuxer", "y4m")
+    tail_args = ("--output", OUTPUT, "-")
     # x264 has only one form of some bool flags: --no-mbtree, --no-dct-decimate, --open-gop.
     # Sorted like `x264 --fullhelp`: presets, frame-type, ratecontrol, analysis, input/output.
     known_options = (
@@ -72,35 +61,3 @@ class X264(Adapter):
         # Input/Output
         OptionSpec("threads", OptionKind.INT, 6, "Encoder threads"),
     )
-
-    def build_args(
-        self,
-        binary: str,
-        output: Path,
-        node: NodeInfo,
-        *,
-        options: Mapping[str, OptionValue],
-        extra_args: Sequence[str],
-    ) -> list[str]:
-        return [
-            binary,
-            "--demuxer",
-            "y4m",
-            "--frames",
-            str(node["num_frames"]),
-            # Before the user's flags: if one slips through, the user's flag still comes last and wins.
-            *clip_args(node, options, extra_args, x265=False),
-            *options_to_args(options, self.known_options),
-            *extra_args,
-            "--output",
-            str(output),
-            "-",
-        ]
-
-    @override
-    def parse_line(self, line: str) -> EncoderProgress | None:
-        return parse_x26x_progress(line)
-
-    @override
-    def continue_problem(self, options: Mapping[str, OptionValue], extra_args: Sequence[str]) -> str | None:
-        return continue_blocker(options, extra_args, x265=False)

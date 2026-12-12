@@ -1,8 +1,10 @@
 from collections.abc import Mapping, Sequence
+from typing import ClassVar, override
 
 from kazesynth_worker.protocol import NodeInfo, VideoNodeInfo
 
-from .base import OptionValue
+from ..core import EncoderProgress
+from .base import Adapter, OptionValue, parse_x26x_progress
 
 # H.273 code -> name, as x264 spells it. x265 wants the same names in lower case.
 # Code 2 (unspecified) and the reserved codes are missing on purpose.
@@ -72,6 +74,30 @@ X265_CONTINUE_BLOCKERS = CONTINUE_BLOCKERS | {
     "--field",
     "--interlace",
 }
+
+
+class X26xAdapter(Adapter):
+    """What x264 and x265 share: the same progress lines, and probe flags before the user's options."""
+
+    x265: ClassVar[bool]
+
+    @override
+    def probe_args(
+        self,
+        node: NodeInfo,
+        options: Mapping[str, OptionValue],
+        extra_args: Sequence[str],
+    ) -> list[str]:
+        # Before the user's flags: if one slips through, the user's flag still comes last and wins.
+        return ["--frames", str(node["num_frames"]), *clip_args(node, options, extra_args, x265=self.x265)]
+
+    @override
+    def parse_line(self, line: str) -> EncoderProgress | None:
+        return parse_x26x_progress(line)
+
+    @override
+    def continue_problem(self, options: Mapping[str, OptionValue], extra_args: Sequence[str]) -> str | None:
+        return continue_blocker(options, extra_args, x265=self.x265)
 
 
 def clip_args(
