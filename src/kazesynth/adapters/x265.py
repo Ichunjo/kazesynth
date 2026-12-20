@@ -40,6 +40,7 @@ class X265(X26xAdapter):
         OptionSpec("subme", OptionKind.INT, 5, "Sub-pixel motion refinement (0 to 7)"),
         flag("rect", True, "Rectangular motion partitions"),
         flag("amp", False, "Asymmetric motion partitions (needs rect)"),
+        flag("mcstf", False, "GOP-based temporal filter on the source"),
         # Spatial/intra
         flag("strong-intra-smoothing", False, "Enable strong intra smoothing for 32x32 blocks"),
         flag("b-intra", True, "Intra modes in B-frames"),
